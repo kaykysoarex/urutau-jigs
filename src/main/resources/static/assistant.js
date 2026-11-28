@@ -280,9 +280,9 @@ async function decideAssistantProposal(proposal, confirm) {
 
 const assistantSuggestions = {
   production: [
-    ["Consultar fila de produção", "list", "Mostre a fila de produção."],
-    ["Ver pedidos atrasados", "clock", "Quais pedidos em produção estão atrasados?"],
-    ["Consultar próximos prazos", "clock", "Quais pedidos em produção têm prazo próximo?"]
+    ["Consultar fabricação consolidada", "boxes", "Mostre a lista consolidada de fabricação."],
+    ["Ver necessidades do primeiro pedido", "list", "Quais são as necessidades do primeiro pedido da fila?"],
+    ["Consultar pedidos atrasados", "clock", "Mostre as necessidades dos pedidos atrasados."]
   ],
   customers: [
     ["Buscar cliente pelo nome", "search", "Busque um cliente"],
@@ -332,9 +332,11 @@ function updateAssistantContext() {
     button.append(icon(glyph), element("span", "", label), icon("chevron-right"));
     button.addEventListener("click", () => {
       const field = byId("assistant-message");
+      if (route?.page === "production" && assistantUi.busy) return;
       field.value = text;
       updateAssistantComposer();
-      field.focus();
+      if (route?.page === "production") byId("assistant-form").requestSubmit();
+      else field.focus();
     });
     return button;
   }));
@@ -398,7 +400,7 @@ function positionAssistant() {
     const box = button.getBoundingClientRect();
     if (!box.width) return;
     const xValues = [box.left + 4, box.left + box.width / 2, box.right - 4];
-    const important = "button,a,input,select,textarea,summary,[role='button'],.summary-values,.summary-total,.summary-actions,.production-position,.production-demand,.production-card h2,.production-card .order-meta,.production-metrics dd,.sidebar";
+    const important = "button,a,input,select,textarea,summary,[role='button'],.summary-values,.summary-total,.summary-actions,.production-position,.production-demand,.production-card h2,.production-card .order-meta,.production-metrics dd,.demand-batches strong,.demand-batches span,.demand-batches small,#demand-scope,.sidebar";
     const overlaps = (y) => xValues.some(x => [y + 4, y + box.height / 2, y + box.height - 4].some(point =>
       document.elementsFromPoint(x, point).some(node => node !== button && !button.contains(node) && node.closest(important))));
     for (let offset = 0; box.top - offset >= 64; offset += 20) {

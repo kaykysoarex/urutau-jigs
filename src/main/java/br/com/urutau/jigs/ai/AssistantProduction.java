@@ -48,7 +48,7 @@ class AssistantProduction {
         if (has(text, "abra a fila", "abrir a fila", "abrir producao", "abra producao", "abra a producao", "ir para producao")) {
             return PRODUCTION_LINK;
         }
-        if (has(text, "detalhes", "detalhe", "fabricacao", "ver itens", "quais itens", "abra o pedido", "abrir pedido",
+        if (has(text, "detalhes", "detalhe", "fabricacao", "necessidades do primeiro pedido", "ver itens", "quais itens", "abra o pedido", "abrir pedido",
                 "pedido de producao do cliente", "pedido de producao da cliente")) {
             if (!has(text, "fila de fabricacao", "necessidade de fabricacao") || has(text, "primeir", "cliente", "pedido numero")) {
                 return PRODUCTION_DETAILS;
@@ -123,7 +123,7 @@ class AssistantProduction {
         return name == null ? "" : name;
     }
 
-    private static Deadline deadline(String text) {
+    static Deadline deadline(String text) {
         if (has(text, "atrasad", "vencidos")) return Deadline.ATRASADO;
         if (has(text, "hoje")) return Deadline.VENCE_HOJE;
         if (has(text, "prazo proximo", "proximos do prazo")) return Deadline.PROXIMO;
@@ -132,7 +132,7 @@ class AssistantProduction {
         return null;
     }
 
-    private static String label(Deadline deadline) {
+    static String label(Deadline deadline) {
         return switch (deadline) {
             case ATRASADO -> "Atrasado";
             case VENCE_HOJE -> "Vence hoje";

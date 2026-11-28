@@ -54,8 +54,10 @@ def exercise(page, name, mobile, output, label):
     expect(submit).to_be_disabled()
     check_panel(page)
     capture(page, output, label, "inicio")
-    page.get_by_role("button", name="Consultar fila de produção").click()
-    expect(field).to_have_value("Mostre a fila de produção.")
+    with page.expect_response("**/api/assistant/messages"):
+        page.get_by_role("button", name="Consultar fabricação consolidada").click()
+    expect(log).to_contain_text("Nenhuma isca demandada")
+    field.fill("Mostre a fila de produção.")
     if mobile:
         field.evaluate("node => node.setSelectionRange(node.value.length, node.value.length)")
         field.press("Enter")
@@ -97,7 +99,7 @@ def exercise(page, name, mobile, output, label):
     expect(field).to_have_value("")
     expect(page.locator("#assistant-empty")).to_be_hidden()
     expect(log).to_contain_text("Fila ativa")
-    expect(log.locator(".chat-row.admin")).to_have_text("Mostre a fila de produção.")
+    expect(log.locator(".chat-row.admin").last).to_have_text("Mostre a fila de produção.")
     page.get_by_role("button", name="Minimizar").click()
     expect(panel).to_be_hidden()
     expect(launch).to_be_focused()

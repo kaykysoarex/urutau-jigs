@@ -26,4 +26,22 @@ public final class ProductionDtos {
     public record ManufacturingItem(Combination combination, String model, long units, boolean available) {}
 
     public record Detail(Entry order, String phone, String notes, List<ManufacturingItem> items) {}
+
+    public enum Availability { ATIVO, DESATIVADO }
+    public enum DemandSort { MODELO, MAIOR, MENOR, GRAMATURA, COR, FIFO }
+
+    public record DemandFilter(String search, List<Long> models, Integer weight, String color,
+                               Deadline deadline, Availability availability, DemandSort sort) {}
+
+    public record DemandBatch(Combination combination, String model, long units, boolean available, long firstPosition) {}
+    public record DemandModel(long productId, String name, List<String> historicalNames, long units, List<WeightDemand> weights, List<DemandBatch> batches) {}
+    public record WeightDemand(int weight, long units) {}
+    public record RelatedDemand(long units, int orders, List<DemandOrder> content) {}
+    public record ModelDemand(long productId, String name, long units) {}
+    public record DemandMetrics(long orders, long units, int models, int combinations, ModelDemand topModel, DemandBatch topCombination) {}
+    public record Demand(long queueOrders, long queueUnits, boolean filtered, DemandMetrics metrics,
+                         List<DemandModel> content, int page, int pages, Instant checkedAt) {}
+    public record DemandOrder(long position, long orderNumber, long quoteNumber, String clientName, long units,
+                              Instant confirmedAt, LocalDate expectedOn, Deadline deadline) {}
+    public record DemandTrace(DemandBatch batch, List<DemandOrder> content, int page, int pages, int orders, Instant checkedAt) {}
 }

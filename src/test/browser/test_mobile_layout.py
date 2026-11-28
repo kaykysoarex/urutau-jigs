@@ -407,6 +407,14 @@ def matrix(browser, engine, url, username, password, audit):
                         continue
                     measure_route(audit, page, route, device)
                 if not audit.baseline:
+                    open_route(page, "production")
+                    page.locator("#production-demand-link").click()
+                    expect(page.locator(".demand-model summary").first).to_be_visible()
+                    model = page.locator(".demand-model").first
+                    if model.get_attribute("open") is None:
+                        model.locator("summary").click()
+                    audit.measure(page, "fabricacao-consolidada", "#page-production", device)
+                    audit.screenshot(page, "fabricacao-consolidada")
                     page.locator("#assistant-launch").click()
                     expect(page.locator("#assistant-message")).to_be_visible()
                     audit.measure(page, "assistente", "#assistant-panel", device, modal=True)

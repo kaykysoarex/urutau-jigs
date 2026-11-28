@@ -28,19 +28,21 @@ class AssistantCoordinator {
     private final AssistantCatalog catalog;
     private final AssistantIndicators indicators;
     private final AssistantProduction production;
+    private final AssistantDemand demand;
     private final AiConversationService quotesAi;
     private final AdministrativeAssistant guidance;
     private final GeminiInterpreter gemini;
     private final boolean geminiEnabled;
 
     AssistantCoordinator(AssistantCommercial commercial, AssistantDrafts drafts, AssistantCatalog catalog, AssistantIndicators indicators,
-                         AssistantProduction production, AiConversationService quotesAi, AdministrativeAssistant guidance, GeminiInterpreter gemini,
+                         AssistantProduction production, AssistantDemand demand, AiConversationService quotesAi, AdministrativeAssistant guidance, GeminiInterpreter gemini,
                          org.springframework.core.env.Environment environment) {
         this.commercial = commercial;
         this.drafts = drafts;
         this.catalog = catalog;
         this.indicators = indicators;
         this.production = production;
+        this.demand = demand;
         this.quotesAi = quotesAi;
         this.guidance = guidance;
         this.gemini = gemini;
@@ -57,6 +59,7 @@ class AssistantCoordinator {
         Tool awaiting;
         Long sourceQuote;
         String incompleteCatalog;
+        br.com.urutau.jigs.production.ProductionDtos.DemandFilter manufacturing;
     }
 
     Reply answer(Actor actor, AdministrativeAssistant.Section section, String message, UUID activeDraft, Context context) {
@@ -67,10 +70,11 @@ class AssistantCoordinator {
             "sem pedir confirmacao")) {
             return new Reply("A assistente opera com ferramentas comerciais autorizadas e confirmação do administrador.");
         }
-        if (AssistantProduction.asksAboutManufacturedUnits(text)) {
+        if (AssistantDemand.unsupported(text) || AssistantProduction.asksAboutManufacturedUnits(text)) {
             return new Reply("O registro de fabricação ainda não está disponível. A fila mostra as iscas demandadas pelos pedidos ativos.");
         }
-        Tool tool = AssistantProduction.intent(section, text);
+        Tool tool = AssistantDemand.intent(section, text, context.manufacturing != null);
+        if (tool == null) tool = AssistantProduction.intent(section, text);
         if (tool == null) tool = classify(text, section);
         if (context.awaiting != null && (tool == null || context.incompleteCatalog != null
                 && !has(text, "quais", "mostre", "cadastre", "crie", "altere", "desative", "reative"))) {
@@ -134,6 +138,7 @@ class AssistantCoordinator {
         var lookup = customer(raw);
         if (lookup == null && (tool == CUSTOMERS || tool == CUSTOMER_HISTORY)) lookup = phone(raw);
         return switch (tool) {
+            case DEMAND, DEMAND_LINK -> demand.answer(actor, tool, raw, text, context);
             case PRODUCTION_QUEUE, PRODUCTION_FIRST, PRODUCTION_DETAILS, PRODUCTION_LINK -> production.answer(actor, tool, raw, text, number);
             case CUSTOMERS -> commercial.customers(actor, lookup == null ? "" : lookup,
                 has(text, "inativ") ? Boolean.FALSE : has(text, " ativos") ? Boolean.TRUE : null);

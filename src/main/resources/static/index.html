@@ -14,6 +14,7 @@
   <script src="/quote-drafts.js" defer></script>
   <script src="/orders.js" defer></script>
   <script src="/production.js" defer></script>
+  <script src="/production-demand.js" defer></script>
   <script src="/customers.js" defer></script>
   <script src="/assistant.js" defer></script>
   <script src="/app.js" defer></script>
@@ -294,6 +295,11 @@
           <div><h1 id="production-title" tabindex="-1">Produção</h1><p>Fila por ordem de confirmação comercial.</p></div>
           <button id="production-refresh" class="button secondary" type="button">Atualizar fila</button>
         </div>
+        <nav class="production-views" aria-label="Visualização da produção">
+          <a class="button secondary" id="production-fifo-link" href="#producao">Fila FIFO</a>
+          <a class="button secondary" id="production-demand-link" href="#fabricacao-consolidada">Fabricação consolidada</a>
+        </nav>
+        <div id="production-fifo">
         <dl id="production-metrics" class="production-metrics" aria-label="Indicadores de produção">
           <div class="panel panel-body"><dt><span data-status-label="EM_PRODUCAO">Em produção</span></dt><dd id="production-orders">—</dd></div>
           <div class="panel panel-body"><dt>Iscas demandadas</dt><dd id="production-units">—</dd></div>
@@ -316,6 +322,25 @@
         <p id="production-checked" class="order-meta" hidden></p>
         <ul id="production-list" class="orders-list" aria-label="Fila de produção"></ul>
         <div id="production-pages" class="pagination" hidden></div>
+        </div>
+        <div id="production-demand" hidden>
+          <form id="demand-filters" class="panel panel-body order-fields" role="search" aria-label="Filtros da fabricação">
+            <label class="field"><span>Pesquisar demanda</span><input type="search" name="search" maxlength="120" placeholder="Modelo, gramatura, cor, cliente ou pedido"></label>
+            <label class="field"><span>Modelo</span><select id="demand-model" name="models"><option value="">Todos</option></select></label>
+            <label class="field"><span>Gramatura (g)</span><input type="number" inputmode="numeric" min="1" name="weight" placeholder="Todas"></label>
+            <label class="field"><span>Cor</span><input name="color" maxlength="16" pattern="[A-Za-z0-9\-]+" placeholder="Todas"></label>
+            <label class="field"><span>Situação do prazo</span><select name="deadline"><option value="">Todas</option><option value="ATRASADO">Atrasado</option><option value="VENCE_HOJE">Vence hoje</option><option value="PROXIMO">Prazo próximo</option><option value="DENTRO_DO_PRAZO">Dentro do prazo</option><option value="SEM_PRAZO">Sem prazo</option></select></label>
+            <label class="field"><span>Disponibilidade atual</span><select name="availability"><option value="">Todas</option><option value="ATIVO">Ativos</option><option value="DESATIVADO">Desativados</option></select></label>
+            <label class="field"><span>Ordenar por</span><select name="sort"><option value="MODELO">Modelo</option><option value="MAIOR">Maior demanda</option><option value="MENOR">Menor demanda</option><option value="GRAMATURA">Gramatura</option><option value="COR">Cor</option><option value="FIFO">Pedido mais antigo</option></select></label>
+            <button class="button secondary" type="submit">Aplicar filtros</button>
+          </form>
+          <p id="demand-feedback" class="order-feedback" role="status" hidden></p>
+          <p id="demand-scope" class="order-meta"></p>
+          <dl id="demand-metrics" class="production-metrics" aria-label="Indicadores da fabricação"></dl>
+          <div id="demand-models" class="demand-models"></div>
+          <div id="demand-pages" class="pagination" hidden></div>
+          <p id="demand-checked" class="order-meta"></p>
+        </div>
       </section>
 
       <section id="page-history" data-view="history" aria-labelledby="history-title" hidden>
@@ -506,6 +531,13 @@
         </div>
       </section>
     </div>
+  </dialog>
+
+  <dialog id="demand-dialog" class="catalog-dialog production-dialog" aria-labelledby="demand-title">
+    <div class="dialog-heading"><h2 id="demand-title" tabindex="-1" autofocus>Pedidos relacionados</h2>
+      <button id="demand-close" class="button secondary" type="button">Fechar</button>
+    </div>
+    <div id="demand-orders" class="dialog-body" aria-live="polite"></div>
   </dialog>
 
   <dialog id="production-dialog" class="catalog-dialog production-dialog" aria-labelledby="production-dialog-title">

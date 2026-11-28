@@ -8,6 +8,7 @@ const routes = {
   clientes: { page: "customers", title: "Clientes", group: "Comercial" },
   pedidos: { page: "orders", title: "Pedidos", group: "Comercial" },
   producao: { page: "production", title: "Produção", group: "Operacional" },
+  "fabricacao-consolidada": { page: "production", title: "Fabricação consolidada", group: "Operacional", consolidated: true },
   "meus-orcamentos": { page: "history", title: "Histórico de orçamentos", group: "Comercial" },
   catalogo: { page: "catalog", title: "Catálogo de iscas", group: "Administração" },
   precos: { page: "prices", title: "Tabela de preços", group: "Administração" },
@@ -383,7 +384,10 @@ async function navigate() {
   }
   if (route.page === "history") void loadHistory(0);
   if (route.page === "orders") void loadOrders(0);
-  if (route.page === "production") void refreshProduction(pageChanged ? 0 : productionUi.page);
+  if (route.page === "production") {
+    selectProductionView(route.consolidated === true);
+    void refreshProduction(pageChanged ? 0 : productionUi.page);
+  }
   if (route.page === "customers") void loadCustomers(0);
   if (route.page === "catalog") { renderCatalog(); void loadCatalog(); }
   if (route.page === "prices") { renderPriceModels(); void loadCatalog(); }

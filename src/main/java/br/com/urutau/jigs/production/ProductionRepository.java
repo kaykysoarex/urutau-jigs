@@ -119,6 +119,51 @@ class ProductionRepository {
         return new Detail(order, contact.phone(), contact.notes(), items);
     }
 
+    record DemandRow(long position, long order, long quote, String client, LocalDate expectedOn, Deadline deadline,
+                     Combination combination, String model, long units, boolean available) {}
+
+    java.util.stream.Stream<DemandRow> demand(DemandFilter filter, long order, Integer searchedWeight, String searchedColor,
+                                                Combination combination, LocalDate today) {
+        String availability = filter.availability() == null ? "" : filter.availability().name();
+        return queue("""
+            select p.fifo_position, p.order_number, p.quote_number, p.client_name, p.expected_on, p.deadline,
+                   v.product_id, i.variant_id, i.weight_grams, i.color_code, i.model_name, sum(i.quantity) as units,
+                   case when v.active = true and m.active = true then true else false end as available
+            from production_queue p
+            join commercial_quote_item i on i.quote_id = p.quote_number
+            join catalog_variant v on v.id = i.variant_id
+            join catalog_product m on m.id = v.product_id
+            where (:deadline = '' or p.deadline = :deadline)
+              and (:allModels = true or v.product_id in (:models))
+              and (:weight = 0 or i.weight_grams = :weight)
+              and (:color = '' or (upper(i.color_code) = :color or concat('0', upper(i.color_code)) = :color and char_length(i.color_code) = 1))
+              and (:variant = 0 or i.variant_id = :variant)
+              and (:availability = '' or (:availability = 'ATIVO' and v.active = true and m.active = true)
+                  or (:availability = 'DESATIVADO' and (v.active = false or m.active = false)))
+              and (:search = '' or p.order_number = :order
+                  or i.weight_grams = :searchedWeight or (upper(i.color_code) = :searchedColor or concat('0', upper(i.color_code)) = :searchedColor and char_length(i.color_code) = 1)
+                  or locate(lower(:search), lower(i.model_name)) > 0 or locate(lower(:search), lower(m.name)) > 0
+                  or locate(lower(:search), lower(p.client_name)) > 0
+                  or exists (select 1 from commercial_customer c where c.id = p.customer_id
+                             and locate(lower(:search), lower(c.name)) > 0))
+            group by p.fifo_position, p.order_number, p.quote_number, p.client_name, p.expected_on, p.deadline,
+                     v.product_id, i.variant_id, i.weight_grams, i.color_code, i.model_name, v.active, m.active
+            order by p.fifo_position, i.variant_id, i.model_name
+            """, today)
+            .param("deadline", filter.deadline() == null ? "" : filter.deadline().name())
+            .param("availability", availability).param("allModels", filter.models().isEmpty())
+            .param("models", filter.models().isEmpty() ? List.of(0L) : filter.models())
+            .param("weight", filter.weight() == null ? 0 : filter.weight())
+            .param("color", filter.color()).param("search", filter.search()).param("order", order)
+            .param("searchedWeight", searchedWeight == null ? 0 : searchedWeight).param("searchedColor", searchedColor)
+            .param("variant", combination == null ? 0L : combination.variantId())
+            .query((rs, row) -> new DemandRow(rs.getLong("fifo_position"), rs.getLong("order_number"),
+                rs.getLong("quote_number"), rs.getString("client_name"), rs.getObject("expected_on", LocalDate.class),
+                Deadline.valueOf(rs.getString("deadline")), new Combination(rs.getLong("product_id"), rs.getLong("variant_id"),
+                rs.getInt("weight_grams"), rs.getString("color_code")), rs.getString("model_name"), rs.getLong("units"),
+                rs.getBoolean("available"))).stream();
+    }
+
     private JdbcClient.StatementSpec queue(String sql, LocalDate today) {
         return jdbc.sql(QUEUE + sql).param("today", today).param("near", today.plusDays(2));
     }

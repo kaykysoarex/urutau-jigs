@@ -90,6 +90,7 @@ function renderProductionPage(result) {
 
 async function refreshProduction(page = productionUi.page, quiet = false) {
   if (state.route?.page !== "production" || !state.session) return;
+  if (state.route.consolidated) return refreshDemand(demandUi.page, quiet);
   if (quiet && productionUi.query) return;
   productionUi.query?.abort();
   const controller = new AbortController();
@@ -210,6 +211,7 @@ function showProductionOrder(number, opener = null) {
 }
 
 function leaveProduction() {
+  leaveDemand();
   clearTimeout(productionUi.timer);
   productionUi.query?.abort();
   productionUi.detailRequest?.abort();
@@ -220,6 +222,7 @@ function leaveProduction() {
 }
 
 function bindProductionEvents() {
+  bindDemand();
   const dialog = byId("production-dialog");
   byId("production-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {

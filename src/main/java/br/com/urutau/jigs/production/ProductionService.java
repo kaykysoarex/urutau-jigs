@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ProductionService {
-    private static final ZoneId COMMERCIAL_ZONE = ZoneId.of("America/Sao_Paulo");
+    static final ZoneId COMMERCIAL_ZONE = ZoneId.of("America/Sao_Paulo");
     private static final int PAGE_SIZE = 12;
     private final ProductionRepository repository;
     private final CommercialReadModel commercial;
@@ -71,7 +71,7 @@ public class ProductionService {
         return repository.detail(row.at(confirmation));
     }
 
-    private static long orderNumber(String search) {
+    static long orderNumber(String search) {
         var number = search.replaceFirst("(?iu)^(?:pedido\\h*)?(?:n[ºo°]\\h*|#\\h*)?", "");
         if (!number.matches("[0-9]{1,18}")) return 0;
         return Long.parseLong(number);

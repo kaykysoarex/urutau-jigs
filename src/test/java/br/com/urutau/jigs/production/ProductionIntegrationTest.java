@@ -7,6 +7,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import br.com.urutau.jigs.catalog.CatalogService;
+import br.com.urutau.jigs.catalog.CatalogDtos.InitialPrices;
+import br.com.urutau.jigs.catalog.CatalogDtos.ProductUpdate;
+import br.com.urutau.jigs.catalog.CatalogDtos.VariantUpdate;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -142,6 +146,38 @@ class ProductionIntegrationTest {
             .andExpect(jsonPath("$.order.total").value("270.00"))
             .andExpect(jsonPath("$.phone").value("(62) 99111-2222"));
         read(get("/api/orders/" + earlier)).andExpect(jsonPath("$.items.length()").value(2));
+        var pdfPath = "/api/quotes/" + earlier + "/pdf";
+        String originalPdf = pdfText(pdfPath);
+        var demand = "/api/production/consolidated";
+        read(get(demand)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.metrics.units").value(56)).andExpect(jsonPath("$.metrics.orders").value(15))
+            .andExpect(jsonPath("$.metrics.topModel.productId").value(model.id()))
+            .andExpect(jsonPath("$.metrics.topCombination.combination.variantId").value(variant))
+            .andExpect(jsonPath("$.content[0].name").value("Urunaja"))
+            .andExpect(jsonPath("$.content[0].weights[0].units").value(56))
+            .andExpect(jsonPath("$.content[0].batches[0].available").value(false));
+        read(get(demand).param("search", "Nome Atual").param("weight", "10").param("color", "3")
+            .param("availability", "DESATIVADO").param("deadline", "ATRASADO"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.filtered").value(true))
+            .andExpect(jsonPath("$.queueUnits").value(56)).andExpect(jsonPath("$.metrics.units").value(10));
+        var sources = demand + "/orders?variant=" + variant + "&grams=10&code=03";
+        read(get(sources)).andExpect(status().isOk()).andExpect(jsonPath("$.batch.units").value(56))
+            .andExpect(jsonPath("$.content[0].units").value(10)).andExpect(jsonPath("$.content[0].position").value(1))
+            .andExpect(jsonPath("$.content[0].orderNumber").value(earlierNumber))
+            .andExpect(jsonPath("$.content[1].orderNumber").value(tiedNumber))
+            .andExpect(jsonPath("$.content[1].confirmedAt").value(historicalConfirmation))
+            .andExpect(jsonPath("$.pages").value(2));
+        read(get(sources + "&page=1")).andExpect(jsonPath("$.content[0].position").value(13));
+        assertThat(message(session, "Mostre a lista consolidada de fabricação.").path("text").asString()).contains("56 iscas");
+        assertThat(message(session, "Quantas Nome Atual Fictício preciso produzir?").path("text").asString()).contains("56 iscas");
+        assertThat(message(session, "Separe por gramatura.").toString()).contains("10 g", "56 unidades");
+        assertThat(message(session, "E as cores de 10g?").toString()).contains("Cor 03", "56 unidades");
+        assertThat(message(session, "Quais clientes pediram a cor 03?").toString()).contains("Henrique", "Abrir pedido", "15 pedidos");
+        assertThat(message(session, "Quantas iscas da cor 09 estão demandadas?").toString()).contains("Nenhuma isca");
+        assertThat(message(session, "Mostre as necessidades dos pedidos atrasados.").path("text").asString()).contains("10 iscas");
+        assertThat(message(session, "Abra a fabricação consolidada.").toString()).contains("fabricacao-consolidada");
+        assertThat(message(new MockHttpSession(), "Abra o pedido relacionado a essa combinação.").path("text").asString())
+            .contains("Informe o modelo");
         assertThat(message(session, "Quais pedidos estão na fila de produção?").path("text").asString()).contains("56 iscas demandadas");
         assertThat(message(session, "Qual é o primeiro pedido da fila?").path("cards").get(0).path("title").asString())
             .contains("Henrique por ordem original");
@@ -167,6 +203,27 @@ class ProductionIntegrationTest {
             .andExpect(jsonPath("$.content[0].position").value(1));
         read(get("/api/production/" + earlierNumber)).andExpect(status().isNotFound());
         read(get("/api/production/" + tiedNumber)).andExpect(status().isNotFound());
+        read(get(demand)).andExpect(jsonPath("$.metrics.units").value(41));
+        var spinner = catalog.list().stream().filter(product -> product.name().equals("Spinner")).findFirst().orElseThrow();
+        confirm(issue("Outro modelo", spinner.variants().getFirst().id(), 60), null);
+        confirm(issue("Outra gramatura", spinner.variants().stream().filter(v -> v.weight() == 14).findFirst().orElseThrow().id(), 3), null);
+        read(get(demand + "?sort=MAIOR")).andExpect(jsonPath("$.metrics.models").value(2))
+            .andExpect(jsonPath("$.metrics.combinations").value(3))
+            .andExpect(jsonPath("$.metrics.units").value(104))
+            .andExpect(jsonPath("$.metrics.topCombination.units").value(60))
+            .andExpect(jsonPath("$.content[0].units").value(63));
+        var custom = catalog.create(new ProductUpdate("Isca Oficina Dinâmica", true,
+            List.of(new VariantUpdate(21, "B-3", true), new VariantUpdate(21, "B-4", true)),
+            new InitialPrices(BigDecimal.valueOf(30), BigDecimal.valueOf(20))));
+        var customVariant = custom.variants().getFirst();
+        confirm(issue("Pedido fictício dinâmico", customVariant.id(), 4), null);
+        read(get(demand).param("search", customVariant.color()).param("models", Long.toString(custom.id())))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.metrics.units").value(4))
+            .andExpect(jsonPath("$.content[0].productId").value(custom.id()))
+            .andExpect(jsonPath("$.content[0].batches[0].combination.variantId").value(customVariant.id()));
+        assertThat(pdfText(pdfPath)).isEqualTo(originalPdf);
+        assertThat(message(new MockHttpSession(), "Compare a demanda do Spinner e da Isca Oficina Dinâmica.")
+            .path("text").asString()).contains("| Spinner | 63 |", "| Isca Oficina Dinâmica | 4 |");
         read(get("/api/orders/" + tied)).andExpect(jsonPath("$.confirmedAt").value(historicalConfirmation))
             .andExpect(jsonPath("$.commercial.fulfillment").value("ENTREGUE"));
     }
@@ -174,6 +231,8 @@ class ProductionIntegrationTest {
     @Test
     void restrictsProductionToAdministratorsAndValidatesInputs() throws Exception {
         mvc.perform(get("/api/production")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/production/consolidated")).andExpect(status().isUnauthorized());
+        read(get("/api/production/consolidated").param("models", "-1")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/production/1").with(user("visitor").roles("USER"))).andExpect(status().isForbidden());
         read(get("/api/production/0")).andExpect(status().isBadRequest());
         read(get("/api/production").param("deadline", "INVENTADO")).andExpect(status().isBadRequest());
@@ -192,6 +251,13 @@ class ProductionIntegrationTest {
     private long confirm(long quote, String deadline) throws Exception {
         return result(write(post("/api/orders/" + quote + "/confirm"),
             deadline == null ? Map.of() : Map.of("expectedOn", deadline))).path("commercial").path("orderNumber").asLong();
+    }
+
+    private String pdfText(String path) throws Exception {
+        var pdf = read(get(path)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+        }
     }
 
     private void setConfirmation(long number, String timestamp) {
