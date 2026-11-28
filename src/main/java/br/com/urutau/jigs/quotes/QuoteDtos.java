@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 public final class QuoteDtos {
     public static final int MAX_ITEMS = 250;
@@ -74,7 +75,17 @@ public final class QuoteDtos {
 
     public record Summary(long number, String clientName, Instant createdAt, int quantity,
                           @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal total,
-                          Status status, PriceTier priceTier) {}
+                          Status status, PriceTier priceTier,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) String fulfillment) {
+        public Summary(long number, String clientName, Instant createdAt, int quantity, BigDecimal total,
+                       Status status, PriceTier priceTier) {
+            this(number, clientName, createdAt, quantity, total, status, priceTier, null);
+        }
+
+        Summary withFulfillment(OrderDtos.Fulfillment value) {
+            return value == null ? this : new Summary(number, clientName, createdAt, quantity, total, status, priceTier, value.name());
+        }
+    }
 
     public record ShareDetails(long number, String clientName, String clientPhone) {}
 

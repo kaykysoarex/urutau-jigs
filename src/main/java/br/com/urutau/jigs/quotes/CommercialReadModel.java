@@ -25,6 +25,11 @@ public class CommercialReadModel {
 
     public record Confirmation(long orderNumber, Instant confirmedAt) {}
 
+    public static String displayStatus(QuoteDtos.Status status, boolean hasOrder, boolean delivered) {
+        var fulfillment = OrderDtos.Fulfillment.forOrder(status, hasOrder, delivered);
+        return fulfillment == null ? status.name() : fulfillment.name();
+    }
+
     public Counts counts() {
         var values = orders.counts();
         return new Counts(values.pending(), values.inProduction(), values.delivered());

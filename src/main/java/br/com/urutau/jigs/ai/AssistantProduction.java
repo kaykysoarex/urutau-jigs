@@ -109,7 +109,7 @@ class AssistantProduction {
         return new Card(item.position() + "º na fila · Pedido nº " + item.orderNumber() + " · " + item.clientName(),
             List.of(item.units() + " iscas demandadas", "Confirmado em " + CONFIRMATION.format(item.confirmedAt()),
                 label(item.deadline()) + (item.expectedOn() == null ? "" : " · prazo comercial de " + DATE.format(item.expectedOn()))),
-            List.of(new Action("production", Long.toString(item.orderNumber()), "Ver detalhes da produção")));
+            List.of(new Action("production", Long.toString(item.orderNumber()), "Ver detalhes da produção")), item.status().name());
     }
 
     private static String customerLookup(String raw) {

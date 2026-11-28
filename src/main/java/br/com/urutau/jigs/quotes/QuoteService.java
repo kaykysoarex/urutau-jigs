@@ -29,6 +29,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -46,15 +48,17 @@ public class QuoteService {
 
     private final CatalogService catalog;
     private final QuoteRepository quotes;
+    private final CommercialOrderRepository orders;
     private final QuoteDraftRepository drafts;
     private final CustomerService customers;
     private final Clock clock;
     private final JsonMapper json;
 
-    QuoteService(CatalogService catalog, QuoteRepository quotes, QuoteDraftRepository drafts, CustomerService customers,
-                 Clock clock, JsonMapper json) {
+    QuoteService(CatalogService catalog, QuoteRepository quotes, CommercialOrderRepository orders, QuoteDraftRepository drafts,
+                 CustomerService customers, Clock clock, JsonMapper json) {
         this.catalog = catalog;
         this.quotes = quotes;
+        this.orders = orders;
         this.drafts = drafts;
         this.customers = customers;
         this.clock = clock;
@@ -132,8 +136,16 @@ public class QuoteService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe uma página e um tamanho válidos.");
         }
         var result = quotes.findAll(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id")));
-        return new History(result.getContent().stream().map(CommercialQuote::summary).toList(),
-                result.getNumber(), result.getTotalPages(), result.getTotalElements());
+        var summaries = result.getContent().stream().map(CommercialQuote::summary).toList();
+        var confirmed = summaries.stream().filter(quote -> quote.status() == QuoteDtos.Status.CONFIRMADO)
+                .map(Summary::number).toList();
+        Map<Long, CommercialOrderRepository.Delivery> deliveries = confirmed.isEmpty() ? Map.of()
+                : orders.deliveries(confirmed).stream().collect(Collectors.toMap(CommercialOrderRepository.Delivery::quoteId, Function.identity()));
+        var entries = summaries.stream().map(quote -> {
+            var delivery = deliveries.get(quote.number());
+            return delivery == null ? quote : quote.withFulfillment(OrderDtos.Fulfillment.forOrder(quote.status(), true, delivery.deliveredAt() != null));
+        }).toList();
+        return new History(entries, result.getNumber(), result.getTotalPages(), result.getTotalElements());
     }
 
     @Transactional(readOnly = true)

@@ -17,6 +17,9 @@ from test_whatsapp_share import issue_quote, variant_for_fixture
 WIDTHS = (320, 360, 375, 390, 393, 414, 430, 480, 768, 1024, 1280, 1440, 1920)
 LANDSCAPES = ((568, 320), (844, 390), (1024, 600))
 ROUTES = {
+    "overview": "#overview-title",
+    "orders": "#orders-list .order-card",
+    "customers": "#customer-search",
     "manual": "#item-model:not(:disabled)",
     "ai": "#chat-message:not(:disabled)",
     "history": "#history-content tbody tr",
@@ -400,7 +403,7 @@ def matrix(browser, engine, url, username, password, audit):
             for width, height in selected:
                 audit.viewport(page, width, height)
                 for route in ROUTES:
-                    if route == "production" and audit.baseline and not page.locator('[data-page="production"]').count():
+                    if audit.baseline and not page.locator(f'[data-page="{route}"]').count():
                         continue
                     measure_route(audit, page, route, device)
                 if (width, height) in SCREENSHOTS:

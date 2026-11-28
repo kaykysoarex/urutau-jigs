@@ -2,8 +2,14 @@
 "use strict";
 
 const ordersUi = { loading: 0, timer: null, detail: null, detailRevision: 0, mode: "detail", busy: false, opener: null, page: 0 };
-const orderLabels = { PENDENTE: "Aguardando confirmação", CONFIRMADO: "Confirmado", CANCELADO: "Cancelado",
-  EM_PRODUCAO: "Em produção", ENTREGUE: "Entregue" };
+const commercialStatus = {
+  PENDENTE: { label: "Aguardando confirmação", symbol: "clock" },
+  EM_PRODUCAO: { label: "Em produção", symbol: "factory" },
+  ENTREGUE: { label: "Entregue", symbol: "check" },
+  CANCELADO: { label: "Cancelado", symbol: "x" },
+  CONFIRMADO: { label: "Confirmado", symbol: "check" },
+  PRONTO_PARA_ENTREGA: { label: "Pronto para entrega" }
+};
 const orderDateTime = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo"
 });
@@ -11,7 +17,12 @@ const orderDate = value => value ? orderDateTime.format(new Date(value)) : "—"
 const orderCalendar = value => value ? value.split("-").reverse().join("/") : "—";
 
 function orderStatusBadge(status) {
-  return element("span", `state-pill${status === "PENDENTE" ? " pending" : ""}`, orderLabels[status]);
+  const presentation = Object.hasOwn(commercialStatus, status) ? commercialStatus[status] : null;
+  const badge = element("span", "commercial-status");
+  if (presentation) badge.dataset.commercialStatus = status;
+  if (presentation?.symbol) badge.append(icon(presentation.symbol));
+  badge.append(element("span", "", presentation?.label ?? "Estado indisponível"));
+  return badge;
 }
 
 function orderButton(label, quote, mode, compact = false) {
@@ -87,7 +98,12 @@ function orderFacts(facts) {
   const details = element("dl", "order-facts");
   for (const [label, value] of facts) {
     const row = element("div");
-    row.append(element("dt", "", label), element("dd", "", value));
+    const description = element("dd");
+    if (value instanceof Node) description.append(value);
+    else description.textContent = value;
+    const term = element("dt");
+    term.append(label);
+    row.append(term, description);
     details.append(row);
   }
   return details;
@@ -125,7 +141,7 @@ function renderOrderDialog(mode) {
   const facts = [
     ["Orçamento", quoteNumber(record.quoteNumber)], ["Cliente", customer.name], ["Total de iscas", unitLabel(record.quantity)],
     ["Valor aprovado", moneyFormat.format(record.total)], ["Tabela comercial", priceTierLabel(record.priceTier)],
-    ["Estado", orderLabels[record.fulfillment ?? record.status]]
+    ["Estado", orderStatusBadge(record.fulfillment ?? record.status)]
   ];
   if (mode === "detail") {
     if (record.orderNumber != null) facts.unshift(["Pedido", quoteNumber(record.orderNumber)]);
@@ -237,6 +253,9 @@ async function submitOrderChange(event) {
 }
 
 function bindOrderEvents() {
+  for (const label of document.querySelectorAll("[data-status-label]")) {
+    label.replaceWith(orderStatusBadge(label.dataset.statusLabel));
+  }
   const dialog = byId("order-dialog");
   byId("order-filters").addEventListener("submit", event => event.preventDefault());
   byId("order-search").addEventListener("input", () => {

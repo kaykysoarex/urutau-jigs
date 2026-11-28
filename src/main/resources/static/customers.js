@@ -290,7 +290,7 @@ function renderCustomer(detail) {
     ["Estabelecimento", customer.establishment || "—"], ["Telefone", customer.phone || "—"],
     ["E-mail", customer.email || "—"], ["Cadastro", orderDate(customer.createdAt)], ["Última atualização", orderDate(customer.updatedAt)],
     ["Situação", customer.active ? "Ativo" : "Inativo"], ["Observações", customer.notes || "—"],
-    ["Orçamentos emitidos", indicators.quotes], ["Aguardando confirmação", indicators.pending],
+    ["Orçamentos emitidos", indicators.quotes], [orderStatusBadge("PENDENTE"), indicators.pending],
     ["Pedidos confirmados", sales.orders], ["Iscas em pedidos confirmados", sales.units],
     ["Valor dos pedidos confirmados", moneyFormat.format(sales.approvedTotal)], ["Último pedido", orderDate(indicators.lastOrderAt)]
   ]), actions, history);
@@ -300,7 +300,7 @@ function renderCustomer(detail) {
 function refreshCustomerOrderStatus(record) {
   for (const card of byId("customer-body").querySelectorAll("[data-order-number]")) {
     if (card.dataset.orderNumber === String(record.quoteNumber)) {
-      card.querySelector(".state-pill")?.replaceWith(orderStatusBadge(record.fulfillment ?? record.status));
+      card.querySelector(".commercial-status")?.replaceWith(orderStatusBadge(record.fulfillment ?? record.status));
     }
   }
 }

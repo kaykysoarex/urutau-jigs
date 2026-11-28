@@ -178,7 +178,7 @@ public class AssistantCommercial {
             content.add("Justificativa ou observação: " + note);
         }
         String auditAfter = tool == CUSTOMER_LINK ? "cliente #" + customer : after + (note == null ? "" : "; texto registrado no histórico comercial");
-        return new Proposal(tool, "COMERCIAL", Long.toString(number), new Card("Registro nº " + number, List.copyOf(content)),
+        return new Proposal(tool, "COMERCIAL", Long.toString(number), new Card("Registro nº " + number, List.copyOf(content), List.of(), displayStatus(card)),
             label(card), auditAfter, ignored -> {
                 quotes.lockById(number).orElseThrow(() -> invalid("Registro comercial indisponível."));
                 unchanged(row, orders.open(number));
@@ -213,11 +213,15 @@ public class AssistantCommercial {
             " · " + record.clientName(), List.of(label(record), record.quantity() + " unidades · " + currency(record.total()),
                 record.priceTier() == QuoteDtos.PriceTier.LOJISTA ? "Lojista" : "Consumidor final", date(record.date())),
             List.of(new Action("order", id, "Abrir registro"), new Action("pdf", id, "Visualizar PDF"),
-                new Action("download", id, "Baixar PDF"), new Action("share", id, "Compartilhar PDF")));
+                new Action("download", id, "Baixar PDF"), new Action("share", id, "Compartilhar PDF")), displayStatus(record));
     }
 
     static String currency(BigDecimal value) {
         return NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR")).format(value);
+    }
+
+    private static String displayStatus(OrderDtos.Card row) {
+        return CommercialReadModel.displayStatus(row.status(), row.orderNumber() != null, row.deliveredAt() != null);
     }
 
     private static String label(OrderDtos.Card row) {

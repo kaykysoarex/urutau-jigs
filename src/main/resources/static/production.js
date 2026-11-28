@@ -19,7 +19,7 @@ function productionCard(record) {
   const header = element("div", "order-card-heading");
   header.append(element("h2", "", record.clientName), element("span", "production-position", record.position + "º na fila"));
   const badges = element("div", "production-badges");
-  badges.append(element("span", "state-pill active", "Em produção"), productionBadge(record));
+  badges.append(orderStatusBadge(record.status), productionBadge(record));
   const meta = element("p", "order-meta", "Confirmação: " + orderDate(record.confirmedAt)
     + (record.expectedOn ? " · Prazo comercial: " + orderCalendar(record.expectedOn) : ""));
   const demand = record.units === 1 ? "1 isca demandada" : numberFormat.format(record.units) + " iscas demandadas";
@@ -136,7 +136,7 @@ function renderProductionDetail(detail) {
   byId("production-dialog-title").textContent = "Produção do pedido nº " + quoteNumber(order.orderNumber);
   const facts = orderFacts([
     ["Cliente", order.clientName], ["Telefone/WhatsApp", detail.phone || "—"],
-    ["Posição", order.position + "º na fila"], ["Status", "Em produção"],
+    ["Posição", order.position + "º na fila"], ["Status", orderStatusBadge(order.status)],
     ["Confirmação", orderDate(order.confirmedAt)], ["Prazo comercial previsto", orderCalendar(order.expectedOn)],
     ["Situação do prazo", productionDeadline[order.deadline]]
   ]);

@@ -21,14 +21,20 @@ final class OrderDtos {
     record Cancellation(@NotBlank @Size(max = 500) String reason) {}
     record Event(CommercialEvent.Action action, String actor, Instant occurredAt,
                  LocalDate expectedOn, String notes, String reason) {}
-    enum Fulfillment { EM_PRODUCAO, ENTREGUE }
+    enum Fulfillment {
+        EM_PRODUCAO, ENTREGUE;
+
+        static Fulfillment forOrder(QuoteDtos.Status status, boolean hasOrder, boolean delivered) {
+            if (status != QuoteDtos.Status.CONFIRMADO || !hasOrder) return null;
+            return delivered ? ENTREGUE : EM_PRODUCAO;
+        }
+    }
     record Card(long quoteNumber, Long orderNumber, String clientName, Instant date, int quantity,
                 @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal total,
                 QuoteDtos.Status status, QuoteDtos.PriceTier priceTier, Instant deliveredAt) {
         @JsonProperty("fulfillment")
         Fulfillment fulfillment() {
-            if (status != QuoteDtos.Status.CONFIRMADO || orderNumber == null) return null;
-            return deliveredAt == null ? Fulfillment.EM_PRODUCAO : Fulfillment.ENTREGUE;
+            return Fulfillment.forOrder(status, orderNumber != null, deliveredAt != null);
         }
     }
     record Counts(long pending, long confirmed, long cancelled, long inProduction, long delivered) {}

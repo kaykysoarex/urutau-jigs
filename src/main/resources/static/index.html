@@ -84,6 +84,15 @@
           <a class="button secondary" href="#pedidos">Pedidos</a>
           <a class="button secondary" href="#clientes">Clientes</a>
         </div>
+        <section class="panel panel-body overview-status" aria-labelledby="overview-status-title">
+          <h2 id="overview-status-title">Status comerciais</h2>
+          <ul>
+            <li><span data-status-label="PENDENTE">Aguardando confirmação</span></li>
+            <li><span data-status-label="EM_PRODUCAO">Em produção</span></li>
+            <li><span data-status-label="ENTREGUE">Entregue</span></li>
+            <li><span data-status-label="CANCELADO">Cancelado</span></li>
+          </ul>
+        </section>
       </section>
       <section id="page-manual" data-view="manual" aria-labelledby="manual-title">
         <div class="page-heading">
@@ -264,10 +273,10 @@
         <div class="page-heading"><div><h1 id="orders-title" tabindex="-1">Pedidos</h1></div></div>
         <section class="panel panel-body order-controls" aria-label="Consulta de pedidos">
           <dl class="order-counts">
-            <div><dt>Aguardando confirmação</dt><dd id="orders-pending">0</dd></div>
-            <div><dt>Em produção</dt><dd id="orders-inProduction">0</dd></div>
-            <div><dt>Entregues</dt><dd id="orders-delivered">0</dd></div>
-            <div><dt>Cancelados</dt><dd id="orders-cancelled">0</dd></div>
+            <div><dt><span data-status-label="PENDENTE">Aguardando confirmação</span></dt><dd id="orders-pending">0</dd></div>
+            <div><dt><span data-status-label="EM_PRODUCAO">Em produção</span></dt><dd id="orders-inProduction">0</dd></div>
+            <div><dt><span data-status-label="ENTREGUE">Entregue</span></dt><dd id="orders-delivered">0</dd></div>
+            <div><dt><span data-status-label="CANCELADO">Cancelado</span></dt><dd id="orders-cancelled">0</dd></div>
           </dl>
           <form id="order-filters" class="order-fields">
             <label class="field"><span>Pesquisar por nome ou número</span><input id="order-search" type="search" maxlength="120"></label>
@@ -286,7 +295,7 @@
           <button id="production-refresh" class="button secondary" type="button">Atualizar fila</button>
         </div>
         <dl id="production-metrics" class="production-metrics" aria-label="Indicadores de produção">
-          <div class="panel panel-body"><dt>Pedidos na fila</dt><dd id="production-orders">—</dd></div>
+          <div class="panel panel-body"><dt><span data-status-label="EM_PRODUCAO">Em produção</span></dt><dd id="production-orders">—</dd></div>
           <div class="panel panel-body"><dt>Iscas demandadas</dt><dd id="production-units">—</dd></div>
           <div class="panel panel-body"><dt>Atrasados</dt><dd id="production-overdue">—</dd></div>
           <div class="panel panel-body"><dt>Prazo próximo</dt><dd id="production-upcoming">—</dd></div>
@@ -414,6 +423,7 @@
         <div><dt>Cliente</dt><dd id="quote-success-client"></dd></div>
         <div><dt>Quantidade total</dt><dd id="quote-success-quantity"></dd></div>
         <div><dt>Tabela comercial aplicada</dt><dd id="quote-success-tier"></dd></div>
+        <div class="quote-confirmation-status"><dt>Status</dt><dd id="quote-success-status"></dd></div>
         <div class="quote-confirmation-total"><dt>Valor total</dt><dd id="quote-success-total"></dd></div>
       </dl>
       <div class="quote-confirmation-actions">

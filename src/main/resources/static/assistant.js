@@ -47,11 +47,21 @@ function renderAssistant(messages) {
 function assistantCard(card) {
   const section = element("section", "assistant-card");
   section.append(element("h3", "", card.title));
-  if (card.details.length) {
-    const list = element("ul");
-    for (const detail of card.details) list.append(element("li", "", detail));
-    section.append(list);
+  const badge = card.commercialStatus ? orderStatusBadge(card.commercialStatus) : null;
+  const label = badge?.textContent;
+  if (badge) section.append(badge);
+  const list = element("ul");
+  for (const detail of card.details) {
+    if (badge && (detail === label || detail === card.commercialStatus || detail === "Estado atual: " + label
+      || detail === "CONFIRMADO" && ["EM_PRODUCAO", "ENTREGUE"].includes(card.commercialStatus))) continue;
+    const result = detail.startsWith("Resultado: ") ? detail.slice("Resultado: ".length) : null;
+    const next = badge && Object.keys(commercialStatus).find(code => commercialStatus[code].label === result);
+    const row = element("li");
+    if (next) row.append("Resultado: ", orderStatusBadge(next));
+    else row.textContent = detail;
+    list.append(row);
   }
+  if (list.childElementCount) section.append(list);
   if (card.actions?.length) {
     const actions = element("div", "draft-actions");
     for (const item of card.actions) {

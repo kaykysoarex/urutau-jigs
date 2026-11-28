@@ -2,6 +2,8 @@ package br.com.urutau.jigs.ai;
 
 import static br.com.urutau.jigs.ai.AssistantTools.*;
 
+import br.com.urutau.jigs.quotes.CommercialReadModel;
+import br.com.urutau.jigs.quotes.QuoteDtos.Status;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -131,7 +133,7 @@ class AssistantIndicators {
     public Reply records(Actor actor, Period period, boolean orders, String status, boolean highest) {
         actor.name();
         String when = orders ? "o.confirmed_at" : "q.created_at";
-        var sql = "select q.id, q.client_name, q.status, q.total, q.total_quantity, o.number from commercial_quote q "
+        var sql = "select q.id, q.client_name, q.status, q.total, q.total_quantity, o.number, o.delivered_at from commercial_quote q "
             + (orders ? "join" : "left join") + " commercial_order o on o.quote_id = q.id where " + when
             + " >= :start and " + when + " < :end and (:status = '' or q.status = :status)"
             + " order by " + (highest ? "q.total desc" : when + " desc") + ", q.id desc limit " + (highest ? "1" : "12");
@@ -139,7 +141,9 @@ class AssistantIndicators {
         return new Reply(values.isEmpty() ? "Nenhum registro em " + period.label() + "." : "Registros de " + period.label() + ".",
             values.stream().map(row -> new Card((orders ? "Pedido nº " + row.get("number") : "Orçamento nº " + row.get("id"))
                 + " · " + row.get("client_name"), List.of(row.get("status").toString(), row.get("total_quantity") + " unidades · "
-                    + AssistantCatalog.money(decimal(row.get("total")))), List.of(new Action("order", row.get("id").toString(), "Abrir registro")))).toList());
+                    + AssistantCatalog.money(decimal(row.get("total")))), List.of(new Action("order", row.get("id").toString(), "Abrir registro")),
+                CommercialReadModel.displayStatus(Status.valueOf(row.get("status").toString()),
+                    row.get("number") != null, row.get("delivered_at") != null))).toList());
     }
 
     private JdbcClient.StatementSpec query(String sql, Period period) {

@@ -1,5 +1,6 @@
 package br.com.urutau.jigs.ai;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -22,7 +23,9 @@ public final class AssistantTools {
     }
 
     public record Action(String kind, String target, String label) {}
-    public record Card(String title, List<String> details, List<Action> actions) {
+    public record Card(String title, List<String> details, List<Action> actions,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) String commercialStatus) {
+        public Card(String title, List<String> details, List<Action> actions) { this(title, details, actions, null); }
         public Card(String title, List<String> details) { this(title, details, List.of()); }
     }
     public record Reply(String text, List<Card> cards, Proposal proposal, Long customer, Long quote, UUID draft) {

@@ -1090,6 +1090,7 @@ function showQuoteConfirmation(quote, origin) {
   byId("quote-success-client").textContent = quote.clientName;
   byId("quote-success-quantity").textContent = unitLabel(quote.quantity);
   byId("quote-success-tier").textContent = priceTierLabel(quote.priceTier);
+  byId("quote-success-status").replaceChildren(orderStatusBadge(quote.fulfillment ?? quote.status));
   byId("quote-success-total").textContent = moneyFormat.format(quote.total);
   byId("quote-success-view").href = issuedPdfPath(quote.number);
   byId("quote-success-download").href = issuedPdfPath(quote.number, true);
@@ -1160,7 +1161,7 @@ async function loadHistory(page) {
         }
       });
       pdfActions.append(duplicate);
-      const status = orderStatusBadge(record.status);
+      const status = orderStatusBadge(record.fulfillment ?? record.status);
       return [[`Nº ${quoteNumber(record.number)}`, "cell-name"], [record.clientName], [formattedDate(record.createdAt)], [numberFormat.format(record.quantity), "numerical"], [moneyFormat.format(record.total), "numerical"], [status], [pdfActions, "cell-actions"]];
     });
     content.replaceChildren(table("Orçamentos emitidos", [["Orçamento"], ["Cliente"], ["Data"], ["Unidades", "numerical"], ["Total", "numerical"], ["Status"], ["PDF", "cell-actions"]], rows, "history-table"));

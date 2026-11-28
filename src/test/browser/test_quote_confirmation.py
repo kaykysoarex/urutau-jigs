@@ -111,6 +111,7 @@ def confirm_issue(page, units, mobile):
     expect(page.locator("#quote-success-client")).to_have_text(CLIENT)
     expect(page.locator("#quote-success-quantity")).to_have_text(f"{units} unidades")
     expect(page.locator("#quote-success-tier")).to_have_text("Lojista" if units >= 30 else "Consumidor final")
+    expect(page.locator('#quote-success-status [data-commercial-status="PENDENTE"]')).to_have_text("Aguardando confirmação")
     expect(page.locator("#quote-success-total")).to_have_text(re.compile(r"R\$\s+" + ("480,00" if units >= 30 else "52,00")))
     assert confirmation.locator("button, a").all_text_contents() == [
         "Enviar pelo WhatsApp", "Visualizar PDF", "Baixar PDF", "Fechar"]
