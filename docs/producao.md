@@ -1,4 +1,4 @@
-# Produção na versão 0.3.0
+# Produção na versão 0.3.4
 
 A página **Operacional → Produção** mostra as necessidades de fabricação dos pedidos comercialmente confirmados que continuam em produção. A página **Pedidos** mantém as ações comerciais. Use **Abrir em Pedidos** nos detalhes da fila para acompanhar, cancelar ou registrar a entrega pelo fluxo existente.
 
@@ -20,7 +20,15 @@ O cadastro comercial oferece uma data prevista sem tipo específico de prazo. Pr
 
 Os detalhes usam as descrições comerciais gravadas na emissão. O servidor consolida linhas repetidas da mesma combinação e descrição dentro do pedido. A lista mantém modelo, gramatura e cor históricos e sinaliza a disponibilidade atual sem alterar os registros originais. Os valores comerciais são os gravados na emissão.
 
-A resposta de fabricação traz o identificador estável do modelo e da variante, além da gramatura e da cor registradas. A estrutura permite agregar necessidades de diversos pedidos numa etapa posterior. O registro de unidades fabricadas e a distribuição dessas unidades ficam para as próximas versões.
+## Fabricação consolidada
+
+Alterne entre **Fila FIFO** e **Fabricação consolidada** na própria página Produção. A consolidação usa a mesma consulta de elegibilidade e agrupa os itens por identificador do modelo, identificador da variante, gramatura e cor históricas. Linhas repetidas somam suas unidades. Quando o nome do modelo muda, os itens continuam agrupados pelo identificador. O cartão usa a descrição do pedido mais antigo no recorte e informa os nomes históricos quando há mais de um. A disponibilidade vem do catálogo atual.
+
+Os indicadores do recorte mostram pedidos distintos, iscas demandadas, modelos, combinações e as lideranças por demanda. Ao filtrar por modelo, gramatura, cor, situação de prazo ou disponibilidade, o painel indica também o total da fila completa. A pesquisa consulta os nomes histórico e atual do modelo, o cliente, o número do pedido, a gramatura e a cor. A ordenação pode usar nome, quantidade, gramatura, cor ou a posição do pedido mais antigo da combinação.
+
+**Ver pedidos** consulta as origens da combinação no mesmo recorte. Cada linha indica cliente, número, unidades, confirmação, posição FIFO e prazo. A soma de todas as páginas corresponde ao subtotal consultado. Os identificadores de pedido, orçamento e variante podem ser usados para futuras operações de fabricação. Nesta etapa, as unidades representam demanda comercial.
+
+Os totais são calculados em Java a partir de uma consulta agrupada por pedido e combinação na mesma transação de leitura. A API pagina modelos e pedidos relacionados em blocos de 12. Uma consulta abrangente percorre os grupos de itens ativos para calcular totais completos. O esquema permanece na V12.
 
 ## Atualização e acesso
 
@@ -28,4 +36,6 @@ O módulo atualiza ao abrir a página, ao voltar para ela e a cada 30 segundos e
 
 `GET /api/production` retorna indicadores e até 12 pedidos por página. `GET /api/production/{number}` retorna os detalhes de um pedido ativo. Ambos exigem autenticação administrativa e usam `Cache-Control: no-store`. As confirmações, cancelamentos, prazos e entregas continuam sendo gravações dos serviços comerciais com seus controles de acesso e histórico.
 
-A URUTAU AI usa as mesmas consultas Java para fila, primeiro pedido, prazos e lista de fabricação. Os comandos previstos são interpretados localmente. Consulte a [matriz da assistente](assistente.md).
+`GET /api/production/consolidated` retorna indicadores e modelos paginados. `GET /api/production/consolidated/orders` recebe variante, gramatura e cor históricas, além dos mesmos filtros, e retorna pedidos em ordem FIFO. As respostas são autenticadas e usam `Cache-Control: no-store`. A aba ativa é atualizada periodicamente e o painel indica indisponibilidade quando a consulta falha.
+
+A URUTAU AI usa os mesmos serviços Java para fila, demanda consolidada, prazos e pedidos relacionados. Consultas sucessivas podem manter os identificadores do modelo e o recorte da conversa. Consulte a [matriz da assistente](assistente.md).
