@@ -86,6 +86,17 @@ def exercise(page, user, password, output, label):
     expect(page.locator("#production-demand")).to_be_visible()
     page.get_by_role("link", name="Fila FIFO", exact=True).click()
     expect(page.locator("#production-list .production-card")).to_have_count(2)
+    other = issue(page, name + " Comparação", "Urunaja", 10, "01")["number"]
+    post(page, f"/api/orders/{other}/confirm", {})
+    page.goto("/#fabricacao-consolidada")
+    page.locator("#assistant-launch").click()
+    send(page, "Compare a demanda do Spinner e da Urunaja.")
+    table = log.locator("table").last
+    expect(table.get_by_role("row").filter(has_text="Spinner")).to_contain_text("10")
+    expect(table.get_by_role("row").filter(has_text="Urunaja")).to_contain_text("5")
+    assert page.locator("html").evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+    send(page, "Quantas iscas da cor 03 ou 04 estão demandadas?")
+    expect(log.locator(".chat-row.assistant").last).to_contain_text("Informe uma gramatura e uma cor")
 
 
 def main():

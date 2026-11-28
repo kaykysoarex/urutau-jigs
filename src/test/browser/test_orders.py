@@ -12,12 +12,12 @@ sys.dont_write_bytecode = True
 from test_bulk_colors import isolated_application, login
 
 
-def issue(page, name):
+def issue(page, name, model_name="Spinner", weight=12, color="03"):
     session = page.request.get("/api/session").json()
     headers = {session["csrfHeader"]: session["csrfToken"]}
     catalog = page.request.get("/api/catalog").json()
-    spinner = next(model for model in catalog if model["name"] == "Spinner")
-    variant = next(variant for variant in spinner["variants"] if variant["color"] == "03" and variant["weight"] == 12)
+    model = next(model for model in catalog if model["name"] == model_name)
+    variant = next(variant for variant in model["variants"] if variant["color"] == color and variant["weight"] == weight)
     items = [{"variantId": variant["id"], "quantity": 5}]
     preview = page.request.post("/api/quotes/preview", data={"items": items}, headers=headers).json()
     response = page.request.post("/api/quotes", headers=headers, data={

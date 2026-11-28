@@ -173,9 +173,19 @@ class ProductionIntegrationTest {
         assertThat(message(session, "Separe por gramatura.").toString()).contains("10 g", "56 unidades");
         assertThat(message(session, "E as cores de 10g?").toString()).contains("Cor 03", "56 unidades");
         assertThat(message(session, "Quais clientes pediram a cor 03?").toString()).contains("Henrique", "Abrir pedido", "15 pedidos");
+        assertThat(message(session, "E as cores dos pedidos?").toString()).contains("Cor 03", "56 unidades");
+        var independentQuestions = new MockHttpSession();
+        assertThat(message(independentQuestions, "Quantas iscas da cor 03 ou 04 estão demandadas?").path("text").asString())
+            .contains("Informe uma gramatura e uma cor");
+        assertThat(message(independentQuestions, "Quantas iscas da cor 03 ou da cor 04 estão demandadas?").path("text").asString())
+            .contains("Informe uma gramatura e uma cor");
         assertThat(message(session, "Quantas iscas da cor 09 estão demandadas?").toString()).contains("Nenhuma isca");
         assertThat(message(session, "Mostre as necessidades dos pedidos atrasados.").path("text").asString()).contains("10 iscas");
-        assertThat(message(session, "Abra a fabricação consolidada.").toString()).contains("fabricacao-consolidada");
+        assertThat(message(independentQuestions, "Mostre as necessidades dos pedidos com prazos próximos.").toString())
+            .contains("11 iscas demandadas", "Prazo próximo");
+        assertThat(message(independentQuestions, "Marque o pedido 00001 como pronto para a entrega.").path("text").asString())
+            .contains("ainda não está disponível");
+        assertThat(message(independentQuestions, "Abra a fabricação consolidada.").toString()).contains("fabricacao-consolidada");
         assertThat(message(new MockHttpSession(), "Abra o pedido relacionado a essa combinação.").path("text").asString())
             .contains("Informe o modelo");
         assertThat(message(session, "Quais pedidos estão na fila de produção?").path("text").asString()).contains("56 iscas demandadas");
@@ -191,7 +201,7 @@ class ProductionIntegrationTest {
         assertThat(message(session, "Mostre o pedido de produção do cliente Henrique.").toString()).contains("Urunaja", "10 unidades");
         assertThat(message(session, "Mostre o pedido de produção do cliente Cliente de Paginação.").path("text").asString())
             .contains("mais de um pedido");
-        var unavailable = message(session, "Registre a fabricação de 10 unidades.");
+        var unavailable = message(independentQuestions, "Registre a fabricação de 10 unidades.");
         assertThat(unavailable.path("text").asString()).contains("ainda não está disponível");
         assertThat(unavailable.path("proposal").isNull()).isTrue();
 
@@ -266,7 +276,8 @@ class ProductionIntegrationTest {
     }
 
     private JsonNode message(MockHttpSession session, String text) throws Exception {
-        var rows = result(write(post("/api/assistant/messages").session(session), Map.of("section", "OVERVIEW", "message", text)));
+        var rows = result(write(post("/api/assistant/messages").session(session), Map.of("section", "OVERVIEW", "message", text))
+            .andExpect(status().isOk()));
         return rows.get(rows.size() - 1);
     }
 

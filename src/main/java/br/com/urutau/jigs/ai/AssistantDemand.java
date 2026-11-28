@@ -11,7 +11,10 @@ import br.com.urutau.jigs.production.ProductionDtos.*;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -19,6 +22,12 @@ class AssistantDemand {
     private static final Action OPEN = new Action("nav", "fabricacao-consolidada", "Abrir fabricação consolidada");
     private static final DateTimeFormatter CONFIRMATION = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm")
         .withZone(ZoneId.of("America/Sao_Paulo"));
+    private static final String COLOR_CODE = "(?!\\d+\\s*(?:g\\b|gramas?\\b))([a-z0-9][a-z0-9-]{0,15})(?![a-z0-9-])";
+    private static final Pattern NAMED_COLOR = Pattern.compile("(?i)\\bcor(?:es)?\\b\\s*[:#]?\\s*"
+        + "(?!(?:d[aeo]s?|por|mais|e|com|para|em|n[ao]s?|que|tem|ou)\\b)" + COLOR_CODE);
+    private static final Pattern NEXT_COLOR = Pattern.compile("(?iu)\\s*(?:,|ou\\b|e\\b|at[ée]\\b)\\s*"
+        + COLOR_CODE);
+    private static final Pattern READY_FOR_DELIVERY = Pattern.compile("\\bpront[ao]s? para (?:a )?entrega\\b");
     private final ProductionDemandService production;
     private final CatalogService catalog;
 
@@ -28,9 +37,9 @@ class AssistantDemand {
     }
 
     static boolean unsupported(String text) {
-        return has(text, "estoque", "materia prima", "pronto para entrega", "pronta para entrega", "ordem fifo",
+        return (READY_FOR_DELIVERY.matcher(text).find() || has(text, "estoque", "materia prima", "ordem fifo",
             "unidades produzidas", "unidades fabricadas", "distribua unidades", "distribuir unidades",
-            "registre a producao", "conclua a fabricacao", "altere a prioridade", "consumo de material")
+            "registre a producao", "conclua a fabricacao", "altere a prioridade", "consumo de material"))
             && has(text, "registre", "controle", "distribu", "marque", "lance", "conclua", "altere", "quantas", "estoque", "materia prima");
     }
 
@@ -64,8 +73,7 @@ class AssistantDemand {
                 .contains(" " + AssistantCatalog.normalize(candidate.name()) + " ") && other.name().length() > candidate.name().length()))
             .map(ProductView::id).toList();
         var grams = weights(raw);
-        var explicitShade = match(raw, "\\bcor\\b\\s*[:#]?\\s*([A-Za-z0-9-]{1,16})\\b");
-        var shades = explicitShade == null ? List.<String>of() : List.of(explicitShade.matches("[0-9]") ? "0" + explicitShade : explicitShade);
+        var shades = requestedColors(raw, products);
         if (grams.size() > 1 || shades.size() > 1) return new Reply("Informe uma gramatura e uma cor por consulta específica.");
         var prior = context.manufacturing;
         boolean follow = followUp(text) || has(text, "pedido relacionado", "pedidos relacionados") && models.isEmpty();
@@ -82,7 +90,9 @@ class AssistantDemand {
             return new Reply("Informe o nome completo do modelo cadastrado para consultar a demanda.");
         }
         Integer weight = grams.isEmpty() ? follow && prior != null ? prior.weight() : null : grams.getFirst();
-        String color = shades.isEmpty() ? follow && prior != null && grams.isEmpty() ? prior.color() : "" : shades.getFirst();
+        boolean allColors = has(text, "por cor", "quais cores", "as cores");
+        String color = shades.isEmpty() ? follow && prior != null && grams.isEmpty() && !allColors
+            ? prior.color() : "" : shades.getFirst();
         var deadline = AssistantProduction.deadline(text);
         if (deadline == null && follow && prior != null) deadline = prior.deadline();
         boolean ranking = has(text, "maior demanda", "menor demanda");
@@ -113,6 +123,27 @@ class AssistantDemand {
         return new Reply(m.units() + " iscas demandadas em " + m.orders() + " pedidos ativos no recorte informado."
             + (m.models() > 6 || report.content().stream().anyMatch(entry -> entry.batches().size() > 16)
                 ? " Abra a fabricação consolidada para consultar o detalhamento completo e aplicar os filtros." : ""), cards);
+    }
+
+    private static List<String> requestedColors(String raw, List<ProductView> products) {
+        var values = new LinkedHashSet<String>();
+        var labels = NAMED_COLOR.matcher(raw);
+        while (labels.find()) {
+            values.add(normalizeColor(labels.group(1)));
+            var alternatives = NEXT_COLOR.matcher(raw).region(labels.end(), raw.length());
+            while (alternatives.lookingAt()) {
+                String code = normalizeColor(alternatives.group(1));
+                if (code.chars().noneMatch(Character::isDigit) && products.stream().noneMatch(model ->
+                    model.variants().stream().anyMatch(variant -> variant.color().equalsIgnoreCase(code)))) break;
+                values.add(code);
+                alternatives.region(alternatives.end(), raw.length());
+            }
+        }
+        return List.copyOf(values);
+    }
+
+    private static String normalizeColor(String code) {
+        return code.matches("[0-9]") ? "0" + code : code.toUpperCase(Locale.ROOT);
     }
 
     private static String comparison(Demand report) {

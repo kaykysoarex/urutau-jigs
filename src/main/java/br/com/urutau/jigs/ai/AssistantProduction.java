@@ -126,7 +126,7 @@ class AssistantProduction {
     static Deadline deadline(String text) {
         if (has(text, "atrasad", "vencidos")) return Deadline.ATRASADO;
         if (has(text, "hoje")) return Deadline.VENCE_HOJE;
-        if (has(text, "prazo proximo", "proximos do prazo")) return Deadline.PROXIMO;
+        if (has(text, "prazo proximo", "prazos proximos", "proximos do prazo")) return Deadline.PROXIMO;
         if (has(text, "sem prazo")) return Deadline.SEM_PRAZO;
         if (has(text, "dentro do prazo")) return Deadline.DENTRO_DO_PRAZO;
         return null;
