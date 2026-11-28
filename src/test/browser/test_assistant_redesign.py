@@ -174,13 +174,15 @@ def exercise(page, name, mobile, output, label):
 
     if mobile:
         page.goto("/#novo-orcamento")
-        page.evaluate("window.scrollTo(0, 260)")
-        position = page.evaluate("window.scrollY")
-        assert position > 0
+        expect(page.locator("#manual-layout")).to_be_visible()
+        position = 260
+        page.wait_for_function("target => document.documentElement.scrollHeight - window.innerHeight >= target", arg=position)
+        page.evaluate("target => window.scrollTo(0, target)", position)
+        page.wait_for_function("target => Math.abs(window.scrollY - target) <= 1", arg=position)
         open_panel(page)
         assert page.locator("html").evaluate("node => getComputedStyle(node).overflowY === 'hidden'")
         page.locator("#assistant-close").click()
-        assert abs(page.evaluate("window.scrollY") - position) <= 1
+        page.wait_for_function("target => Math.abs(window.scrollY - target) <= 1", arg=position)
 
 
 def main():
