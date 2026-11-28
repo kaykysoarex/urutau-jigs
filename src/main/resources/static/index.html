@@ -357,23 +357,36 @@
     </main>
   </div>
 
-  <button id="assistant-launch" class="assistant-launch" type="button" aria-label="Abrir assistente URUTAU AI" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#sparkles"/></svg></button>
-  <dialog id="assistant-panel" class="quote-share-dialog assistant-panel" aria-labelledby="assistant-title">
-    <header class="dialog-heading">
-      <div><h2 id="assistant-title" tabindex="-1">URUTAU AI</h2><p>Assistente administrativa</p></div>
-      <div class="assistant-actions">
-        <button id="assistant-new" class="button secondary" type="button">Nova conversa</button>
-        <button id="assistant-minimize" class="button secondary" type="button">Minimizar</button>
-        <button id="assistant-close" class="button secondary" type="button">Fechar</button>
+  <button id="assistant-launch" class="assistant-launch" type="button" aria-label="Abrir assistente URUTAU AI" aria-haspopup="dialog" aria-expanded="false" aria-controls="assistant-panel" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#sparkles"/></svg></button>
+  <dialog id="assistant-panel" class="assistant-panel" aria-labelledby="assistant-title">
+    <header class="assistant-header">
+      <span class="assistant-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#sparkles"/></svg></span>
+      <div class="assistant-heading"><h2 id="assistant-title" tabindex="-1" autofocus>URUTAU AI</h2><p>Assistente administrativa</p></div>
+      <div class="assistant-header-actions">
+        <button id="assistant-new" class="assistant-icon-button" type="button" aria-label="Nova conversa" title="Nova conversa"><svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg></button>
+        <button id="assistant-minimize" class="assistant-icon-button" type="button" aria-label="Minimizar" title="Minimizar"><svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"/></svg></button>
+        <button id="assistant-close" class="assistant-icon-button" type="button" aria-label="Fechar" title="Fechar"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </div>
     </header>
-    <p id="assistant-context" class="assistant-context"></p>
-    <div id="assistant-suggestions" class="assistant-suggestions" aria-label="Sugestões para a seção"></div>
-    <div id="assistant-log" class="chat-log" role="log" aria-label="Conversa administrativa" tabindex="0"></div>
-    <form id="assistant-form" class="chat-form">
-      <p id="assistant-feedback" role="status"></p>
-      <label class="field"><span>Mensagem para a assistente</span><textarea id="assistant-message" rows="2" maxlength="1000" required></textarea></label>
-      <button id="assistant-send" class="button primary" type="submit">Enviar</button>
+    <div class="assistant-context-strip"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"/></svg><span id="assistant-context"></span></div>
+    <div id="assistant-scroll" class="assistant-scroll" tabindex="0" aria-label="Histórico da conversa">
+      <section id="assistant-empty" class="assistant-empty" aria-labelledby="assistant-empty-title">
+        <span class="assistant-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#sparkles"/></svg></span>
+        <h3 id="assistant-empty-title">Como posso ajudar?</h3>
+        <p>Consulte informações e gerencie sua empresa em uma única conversa.</p>
+        <div id="assistant-suggestions" class="assistant-suggestions" role="group" aria-label="Sugestões para a seção"></div>
+      </section>
+      <div id="assistant-log" class="assistant-log" role="log" aria-label="Conversa administrativa"></div>
+    </div>
+    <form id="assistant-form" class="assistant-form">
+      <p class="assistant-status-line">
+        <span class="assistant-activity" hidden aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="assistant-feedback" role="status"></span>
+      </p>
+      <div class="assistant-composer">
+        <textarea id="assistant-message" rows="1" maxlength="1000" aria-label="Mensagem para a assistente" placeholder="Pergunte qualquer coisa à URUTAU AI..." required></textarea>
+        <button id="assistant-send" class="assistant-icon-button assistant-send" type="submit" aria-label="Enviar mensagem" title="Enviar mensagem" disabled><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-up"/></svg></button>
+      </div>
     </form>
   </dialog>
 

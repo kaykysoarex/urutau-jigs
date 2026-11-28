@@ -406,6 +406,13 @@ def matrix(browser, engine, url, username, password, audit):
                     if audit.baseline and not page.locator(f'[data-page="{route}"]').count():
                         continue
                     measure_route(audit, page, route, device)
+                if not audit.baseline:
+                    page.locator("#assistant-launch").click()
+                    expect(page.locator("#assistant-message")).to_be_visible()
+                    audit.measure(page, "assistente", "#assistant-panel", device, modal=True)
+                    audit.screenshot(page, "assistente")
+                    page.locator("#assistant-close").click()
+                    expect(page.locator("#assistant-panel")).to_be_hidden()
                 if (width, height) in SCREENSHOTS:
                     exercise_dialogs(audit, page, device)
             if device:

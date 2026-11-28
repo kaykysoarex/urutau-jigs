@@ -1,7 +1,8 @@
 
 "use strict";
 
-const assistantUi = { busy: false, messages: [], frame: 0 };
+const assistantUi = { busy: false, messages: [], keys: [], frame: 0, mobilePosition: null, follow: true };
+const assistantMobile = matchMedia("(max-width: 700px), (pointer: coarse)");
 const assistantSections = {
   overview: "OVERVIEW", manual: "MANUAL", ai: "AI", history: "HISTORY", orders: "ORDERS",
   customers: "CUSTOMERS", production: "PRODUCTION", catalog: "CATALOG", prices: "PRICES", settings: "SETTINGS"
@@ -11,41 +12,168 @@ function assistantHasConversation() {
   return assistantUi.busy || assistantUi.messages.length > 0 || Boolean(byId("assistant-message").value.trim());
 }
 
-function renderAssistant(messages) {
-  assistantUi.messages = messages;
-  const log = byId("assistant-log");
-  const greeting = { role: "assistant", text: "Olá! Sou a URUTAU AI, sua assistente administrativa. Como posso ajudar você hoje?" };
-  log.replaceChildren(...[greeting, ...messages].map(message => {
-    const row = element("div", `chat-row ${message.role === "admin" ? "admin" : "assistant"}`);
-    const bubble = element("div", "chat-bubble");
-    bubble.append(element("p", "", message.text));
-    for (const card of message.cards ?? []) bubble.append(assistantCard(card));
-    if (message.proposal) {
-      const proposal = message.proposal;
-      const card = assistantCard(proposal.card);
-      card.append(element("p", "draft-status", proposal.status === "Pendente"
-        ? "Aguardando confirmação. A proposta é válida por cinco minutos." : proposal.status));
-      if (proposal.status === "Pendente") {
-        const decisions = element("div", "draft-actions");
-        for (const [label, confirm] of [["Confirmar", true], ["Cancelar", false]]) {
-          const button = element("button", `button ${confirm ? "primary" : "secondary"}`, label);
-          button.type = "button";
-          button.addEventListener("click", () => decideAssistantProposal(proposal, confirm));
-          decisions.append(button);
-        }
-        card.append(decisions);
-      }
-      bubble.append(card);
+function assistantMark() {
+  const mark = element("span", "assistant-mark");
+  mark.append(icon("sparkles"));
+  return mark;
+}
+
+function assistantInline(host, text) {
+  const tokens = /\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\(#([a-z0-9-]+)\)/gu;
+  let end = 0;
+  for (const match of text.matchAll(tokens)) {
+    host.append(text.slice(end, match.index));
+    if (match[1]) {
+      host.append(element("strong", "", match[1]));
+    } else if (Object.hasOwn(routes, match[3])) {
+      const anchor = link(match[2], "#" + match[3]);
+      anchor.addEventListener("click", () => closeAssistant(false));
+      host.append(anchor);
+    } else {
+      host.append(match[0]);
     }
-    row.append(element("strong", "", message.role === "admin" ? "Você" : "URUTAU AI"), bubble);
-    return row;
-  }));
-  log.scrollTop = log.scrollHeight;
+    end = match.index + match[0].length;
+  }
+  host.append(text.slice(end));
+}
+
+function assistantTable(lines) {
+  const cells = line => line.trim().replace(/^\||\|$/gu, "").split("|").map(value => value.trim());
+  const header = cells(lines[0]);
+  if (header.length < 2 || header.length > 6 || !lines[0].includes("|") || !lines[1]) return null;
+  const separator = cells(lines[1]);
+  if (separator.length !== header.length || !separator.every(cell => /^:?-{3,}:?$/u.test(cell))) return null;
+  const table = element("table");
+  const head = table.createTHead().insertRow();
+  for (const title of header) {
+    const cell = element("th");
+    cell.scope = "col";
+    assistantInline(cell, title);
+    head.append(cell);
+  }
+  const body = table.createTBody();
+  let consumed = 2;
+  while (lines[consumed]?.includes("|")) {
+    const row = cells(lines[consumed]);
+    if (row.length !== header.length) break;
+    const tr = body.insertRow();
+    for (const cell of row) assistantInline(tr.insertCell(), cell);
+    consumed++;
+  }
+  return { table, consumed };
+}
+
+function assistantCopy(text) {
+  const copy = element("div", "assistant-copy");
+  const lines = text.split(/\r?\n/u);
+  const marker = /^\s*(?:([-*•])|(\d+)\.)\s+(.+)$/u;
+  for (let index = 0; index < lines.length;) {
+    if (!lines[index].trim()) { index++; continue; }
+    const table = assistantTable(lines.slice(index));
+    if (table) {
+      copy.append(table.table);
+      index += table.consumed;
+      continue;
+    }
+    const item = marker.exec(lines[index]);
+    if (item) {
+      const ordered = Boolean(item[2]);
+      const list = element(ordered ? "ol" : "ul");
+      if (ordered) list.start = Number(item[2]);
+      for (let current; (current = marker.exec(lines[index] ?? "")) && Boolean(current[2]) === ordered; index++) {
+        const row = element("li");
+        assistantInline(row, current[3]);
+        list.append(row);
+      }
+      copy.append(list);
+      continue;
+    }
+    const paragraph = element("p");
+    assistantInline(paragraph, lines[index++]);
+    while (index < lines.length && lines[index].trim() && !marker.test(lines[index])
+      && !assistantTable(lines.slice(index))) {
+      paragraph.append("\n");
+      assistantInline(paragraph, lines[index++]);
+    }
+    copy.append(paragraph);
+  }
+  return copy;
+}
+
+function assistantProposal(proposal) {
+  const destructive = ["ORDER_CANCEL", "DRAFT_DISCARD"].includes(proposal.operation);
+  const card = assistantCard(proposal.card, true);
+  card.classList.toggle("destructive", destructive);
+  const pending = proposal.status === "Pendente";
+  const status = element("p", "draft-status", pending ? "Aguardando confirmação · válida até " : proposal.status);
+  if (pending) {
+    const time = element("time", "", new Intl.DateTimeFormat("pt-BR", {
+      timeStyle: "short", timeZone: "America/Sao_Paulo"
+    }).format(new Date(proposal.expiresAt)));
+    time.dateTime = proposal.expiresAt;
+    status.append(time);
+  }
+  card.append(status);
+  if (!pending) return card;
+  const decisions = element("div", "draft-actions");
+  for (const [label, confirm] of [["Confirmar", true], ["Cancelar", false]]) {
+    const style = confirm ? destructive ? "assistant-danger" : "primary" : "secondary";
+    const button = element("button", "button " + style, label);
+    button.type = "button";
+    button.dataset.assistantDecision = "";
+    button.disabled = assistantUi.busy;
+    button.addEventListener("click", () => void decideAssistantProposal(proposal, confirm));
+    decisions.append(button);
+  }
+  card.append(decisions);
+  return card;
+}
+
+function assistantMessage(message) {
+  const admin = message.role === "admin";
+  const row = element("div", "chat-row " + (admin ? "admin" : "assistant"));
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", admin ? "Você" : "URUTAU AI");
+  const bubble = element("div", "chat-bubble");
+  if (admin) bubble.append(element("p", "", message.text));
+  else {
+    row.append(assistantMark());
+    bubble.append(assistantCopy(message.text));
+    for (const card of message.cards ?? []) bubble.append(assistantCard(card));
+    if (message.proposal) bubble.append(assistantProposal(message.proposal));
+  }
+  row.append(bubble);
+  return row;
+}
+
+function renderAssistant(messages) {
+  const log = byId("assistant-log");
+  const scroll = byId("assistant-scroll");
+  const keys = messages.map(message => JSON.stringify([message.role, message.text]));
+  const previous = assistantUi.messages;
+  const follow = assistantUi.follow;
+  const top = scroll.getBoundingClientRect().top;
+  const anchor = follow ? null : [...log.children].find(row => row.getBoundingClientRect().bottom > top);
+  const anchorOffset = anchor?.getBoundingClientRect().top;
+  const discard = keys.length && assistantUi.keys[0] !== keys[0] ? assistantUi.keys.indexOf(keys[0]) : 0;
+  for (let index = 0; index < discard; index++) log.firstElementChild.remove();
+  for (const [index, message] of messages.entries()) {
+    if (JSON.stringify(previous[index + Math.max(0, discard)]) === JSON.stringify(message)) continue;
+    const row = assistantMessage(message);
+    if (log.children[index]) log.children[index].replaceWith(row);
+    else log.append(row);
+  }
+  while (log.children.length > messages.length) log.lastElementChild.remove();
+  assistantUi.messages = messages;
+  assistantUi.keys = keys;
+  byId("assistant-empty").hidden = messages.length > 0;
+  if (follow) scroll.scrollTop = scroll.scrollHeight;
+  else if (anchor?.isConnected && scroll.clientHeight) scroll.scrollTop += anchor.getBoundingClientRect().top - anchorOffset;
   window.urutauPwa?.renderUpdate();
 }
 
-function assistantCard(card) {
-  const section = element("section", "assistant-card");
+function assistantCard(card, proposal = false) {
+  const section = element("section", proposal ? "assistant-card assistant-proposal" : "assistant-card");
   section.append(element("h3", "", card.title));
   const badge = card.commercialStatus ? orderStatusBadge(card.commercialStatus) : null;
   const label = badge?.textContent;
@@ -58,7 +186,11 @@ function assistantCard(card) {
     const next = badge && Object.keys(commercialStatus).find(code => commercialStatus[code].label === result);
     const row = element("li");
     if (next) row.append("Resultado: ", orderStatusBadge(next));
-    else row.textContent = detail;
+    else if (proposal && detail.includes(" → ")) {
+      const boundary = detail.indexOf(" → ") + " → ".length;
+      row.classList.add("assistant-change");
+      row.append(detail.slice(0, boundary), element("strong", "", detail.slice(boundary)));
+    } else row.textContent = detail;
     list.append(row);
   }
   if (list.childElementCount) section.append(list);
@@ -85,7 +217,7 @@ function assistantCard(card) {
 }
 
 async function openAssistantAction({ kind, target }) {
-  byId("assistant-panel").close();
+  closeAssistant(false);
   if ((kind === "draft" || kind === "preview") && /^[0-9a-f-]{36}$/u.test(target)) {
     await openDraft(target, draftUi.current?.id === target && !draftIsDirty());
     if (kind === "preview" && draftUi.current?.id === target) await showPdfPreview();
@@ -147,46 +279,111 @@ async function decideAssistantProposal(proposal, confirm) {
 }
 
 const assistantSuggestions = {
-  production: ["Qual é o primeiro pedido da fila de produção?", "Quais pedidos em produção vencem hoje?"],
-  customers: ["Liste os clientes ativos", "Quais clientes possuem pedidos em produção?"],
-  orders: ["Quais pedidos estão em produção?", "Quais pedidos estão atrasados?"],
-  catalog: ["Quais modelos estão desativados?", "Mostre a tabela de preços"],
-  prices: ["Qual é o mínimo de lojista?", "Mostre a tabela de preços"],
-  history: ["Mostre os orçamentos pendentes", "Qual foi o orçamento de maior valor deste mês?"]
+  production: [
+    ["Consultar fila de produção", "list", "Mostre a fila de produção."],
+    ["Ver pedidos atrasados", "clock", "Quais pedidos em produção estão atrasados?"],
+    ["Consultar próximos prazos", "clock", "Quais pedidos em produção têm prazo próximo?"]
+  ],
+  customers: [
+    ["Buscar cliente pelo nome", "search", "Busque um cliente"],
+    ["Consultar histórico de compras", "archive", "Mostre o histórico de pedidos do cliente"],
+    ["Cadastrar novo cliente", "user", "Cadastre um cliente"]
+  ],
+  orders: [
+    ["Consultar pedidos em produção", "factory", "Quais pedidos estão em produção?"],
+    ["Ver pedidos entregues", "check", "Quais pedidos foram entregues?"],
+    ["Consultar pedidos pendentes", "clock", "Quais pedidos estão aguardando confirmação?"]
+  ],
+  catalog: [
+    ["Cadastrar nova isca", "file-plus", "Cadastre um novo modelo"],
+    ["Consultar modelos disponíveis", "boxes", "Mostre os modelos disponíveis."],
+    ["Consultar preços", "tag", "Mostre a tabela de preços."]
+  ],
+  prices: [
+    ["Consultar preços", "tag", "Mostre a tabela de preços."],
+    ["Ver mínimo de lojista", "info", "Qual é o mínimo de lojista?"],
+    ["Consultar modelos disponíveis", "boxes", "Mostre os modelos disponíveis."]
+  ],
+  history: [
+    ["Consultar orçamentos pendentes", "clock", "Mostre os orçamentos pendentes."],
+    ["Ver o maior orçamento do mês", "tag", "Qual foi o orçamento de maior valor deste mês?"],
+    ["Consultar rascunhos", "file-text", "Quais rascunhos tenho?"]
+  ],
+  quotes: [
+    ["Consultar rascunhos", "file-text", "Quais rascunhos tenho?"],
+    ["Ver mínimo de lojista", "info", "Qual é o mínimo de lojista?"],
+    ["Consultar preços", "tag", "Mostre a tabela de preços."]
+  ],
+  overview: [
+    ["Consultar rascunhos", "file-text", "Quais rascunhos tenho?"],
+    ["Ver vendas do mês", "tag", "Quanto vendemos neste mês?"],
+    ["Consultar fila de produção", "factory", "Mostre a fila de produção."]
+  ]
 };
 
 function updateAssistantContext() {
-  byId("assistant-context").textContent = state.route?.title ?? "Visão geral";
-  const suggestions = assistantSuggestions[state.route?.page] ?? ["Quais rascunhos tenho?", "Quanto vendemos neste mês?"];
-  byId("assistant-suggestions").replaceChildren(...suggestions.map(text => {
-    const button = element("button", "text-button", text);
+  const route = state.route;
+  byId("assistant-context").textContent = route?.title ?? "Visão geral";
+  const suggestions = assistantSuggestions[route?.page] ?? (quotePage(route?.page)
+    ? assistantSuggestions.quotes : assistantSuggestions.overview);
+  byId("assistant-suggestions").replaceChildren(...suggestions.map(([label, glyph, text]) => {
+    const button = element("button", "assistant-suggestion");
     button.type = "button";
+    button.append(icon(glyph), element("span", "", label), icon("chevron-right"));
     button.addEventListener("click", () => {
       const field = byId("assistant-message");
       field.value = text;
+      updateAssistantComposer();
       field.focus();
     });
     return button;
   }));
 }
 
+function setAssistantFeedback(text, error = false) {
+  const feedback = byId("assistant-feedback");
+  feedback.textContent = text;
+  feedback.classList.toggle("form-error", error);
+  byId("assistant-form").querySelector(".assistant-activity").hidden = !text || error;
+}
+
+function updateAssistantComposer() {
+  const field = byId("assistant-message");
+  if (field.offsetWidth) {
+    field.style.height = "auto";
+    field.style.height = field.scrollHeight + "px";
+  }
+  byId("assistant-send").disabled = assistantUi.busy || !field.value.trim();
+  const scroll = byId("assistant-scroll");
+  if (scroll.clientHeight && assistantUi.follow) scroll.scrollTop = scroll.scrollHeight;
+  window.urutauPwa?.renderUpdate();
+}
+
+function setAssistantBusy(busy) {
+  assistantUi.busy = busy;
+  byId("assistant-new").disabled = busy;
+  for (const button of byId("assistant-log").querySelectorAll("[data-assistant-decision]")) button.disabled = busy;
+  updateAssistantComposer();
+}
+
 async function assistantRequest(url, options, progress) {
   if (assistantUi.busy) return false;
-  assistantUi.busy = true;
-  byId("assistant-send").disabled = byId("assistant-new").disabled = true;
-  byId("assistant-feedback").textContent = progress;
-  window.urutauPwa?.renderUpdate();
+  setAssistantBusy(true);
+  setAssistantFeedback(progress);
   try {
-    renderAssistant(await api(url, options));
-    byId("assistant-feedback").textContent = "";
+    const request = typeof options === "function" ? await options() : options;
+    if (!request) return false;
+    renderAssistant(await api(url, request));
+    setAssistantFeedback("");
     return true;
   } catch (error) {
-    byId("assistant-feedback").textContent = error.message;
+    if (error.status === 409 && url.startsWith("/api/assistant/proposals/")) {
+      try { renderAssistant(await api("/api/assistant")); } catch { /* Preserve the original decision error. */ }
+    }
+    setAssistantFeedback(error.message, true);
     return false;
   } finally {
-    assistantUi.busy = false;
-    byId("assistant-send").disabled = byId("assistant-new").disabled = false;
-    window.urutauPwa?.renderUpdate();
+    setAssistantBusy(false);
   }
 }
 
@@ -195,7 +392,7 @@ function positionAssistant() {
   assistantUi.frame = requestAnimationFrame(() => {
     assistantUi.frame = 0;
     const button = byId("assistant-launch");
-    if (button.hidden) return;
+    if (button.hidden || byId("assistant-panel").open) return;
     button.style.setProperty("--assistant-offset", "0px");
     if (innerWidth >= 960) return;
     const box = button.getBoundingClientRect();
@@ -213,45 +410,116 @@ function positionAssistant() {
   });
 }
 
-function bindAssistant() {
-  const dialog = byId("assistant-panel");
-  const field = byId("assistant-message");
-  renderAssistant([]);
-  byId("assistant-launch").addEventListener("click", () => {
-    updateAssistantContext();
-    dialog.showModal();
-    byId("assistant-title").focus({ preventScroll: true });
-    void assistantRequest("/api/assistant", {}, "Carregando conversa…");
-  });
-  for (const id of ["assistant-close", "assistant-minimize"]) {
-    byId(id).addEventListener("click", () => dialog.close());
+function openAssistant() {
+  const panel = byId("assistant-panel");
+  const launch = byId("assistant-launch");
+  if (panel.open) return;
+  updateAssistantContext();
+  const mobile = assistantMobile.matches;
+  panel.dataset.mode = mobile ? "mobile" : "desktop";
+  if (mobile) {
+    assistantUi.mobilePosition = { x: window.scrollX, y: window.scrollY };
+    document.documentElement.classList.add("assistant-modal-open");
+    panel.showModal();
+  } else {
+    panel.show();
   }
+  launch.setAttribute("aria-expanded", "true");
+  launch.tabIndex = -1;
+  byId("assistant-title").focus({ preventScroll: true });
+  updateAssistantComposer();
+  if (assistantUi.follow) byId("assistant-scroll").scrollTop = byId("assistant-scroll").scrollHeight;
+  void assistantRequest("/api/assistant", {}, "Carregando conversa…");
+}
+
+function closeAssistant(restoreFocus = true) {
+  const panel = byId("assistant-panel");
+  if (!panel.open) return;
+  panel.close();
+  if (assistantUi.mobilePosition) {
+    const { x, y } = assistantUi.mobilePosition;
+    document.documentElement.classList.remove("assistant-modal-open");
+    window.scrollTo(x, y);
+    assistantUi.mobilePosition = null;
+  }
+  const launch = byId("assistant-launch");
+  launch.setAttribute("aria-expanded", "false");
+  launch.removeAttribute("tabindex");
+  if (restoreFocus) launch.focus({ preventScroll: true });
+  positionAssistant();
+}
+
+function bindAssistant() {
+  const panel = byId("assistant-panel");
+  const field = byId("assistant-message");
+  const form = byId("assistant-form");
+  const scroll = byId("assistant-scroll");
+  renderAssistant([]);
+  byId("assistant-launch").addEventListener("click", openAssistant);
+  for (const id of ["assistant-close", "assistant-minimize"]) {
+    byId(id).addEventListener("click", () => closeAssistant());
+  }
+  panel.addEventListener("cancel", event => {
+    event.preventDefault();
+    closeAssistant();
+  });
+  panel.addEventListener("keydown", event => {
+    if (panel.dataset.mode === "desktop" && event.key === "Escape") {
+      event.preventDefault();
+      closeAssistant();
+    }
+  });
+  scroll.addEventListener("scroll", () => {
+    if (panel.open) assistantUi.follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight <= 42;
+  }, { passive: true });
   byId("assistant-new").addEventListener("click", async () => {
+    const pending = assistantUi.messages.some(message => message.proposal?.status === "Pendente");
+    if (pending && !window.confirm("Iniciar nova conversa e encerrar a proposta em aberto?")) return;
+    assistantUi.follow = true;
     if (await assistantRequest("/api/assistant", { method: "DELETE" }, "Iniciando nova conversa…")) {
       field.value = "";
-      field.focus();
+      updateAssistantComposer();
+      if (panel.open) field.focus();
     }
   });
-  byId("assistant-form").addEventListener("submit", async (event) => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     const message = field.value.trim();
-    if (!message) return;
-    const section = assistantSections[state.route?.page] ?? "OVERVIEW";
-    if (quotePage(state.route?.page) && draftIsDirty() && !await flushDraft()) {
-      byId("assistant-feedback").textContent = "Sincronize o rascunho antes de usar a assistente nesta página.";
-      return;
-    }
-    const draftId = quotePage(state.route?.page) && draftUi.current?.version != null ? draftUi.current.id : null;
-    if (await assistantRequest("/api/assistant/messages", { method: "POST", body: { section, message, draftId } }, "Consultando…")
+    if (!message || assistantUi.busy) return;
+    const page = state.route?.page;
+    const section = assistantSections[page] ?? "OVERVIEW";
+    const prepare = async () => {
+      if (quotePage(page) && draftIsDirty() && !await flushDraft()) {
+        setAssistantFeedback("Sincronize o rascunho antes de usar a assistente nesta página.", true);
+        return null;
+      }
+      const sameWorkspace = state.route?.page === page && quotePage(page);
+      const draftId = sameWorkspace && draftUi.current?.version != null ? draftUi.current.id : null;
+      return { method: "POST", body: { section, message, draftId } };
+    };
+    if (await assistantRequest("/api/assistant/messages", prepare, "Consultando informações…")
         && field.value.trim() === message) {
       field.value = "";
-      if (dialog.open) field.focus();
+      if (panel.open) field.focus({ preventScroll: true });
     }
-    window.urutauPwa?.renderUpdate();
+    updateAssistantComposer();
   });
-  field.addEventListener("input", () => window.urutauPwa?.renderUpdate());
+  field.addEventListener("keydown", event => {
+    if (panel.dataset.mode === "mobile" || event.key !== "Enter" || event.shiftKey || event.isComposing
+        || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    if (!byId("assistant-send").disabled) form.requestSubmit();
+  });
+  field.addEventListener("input", updateAssistantComposer);
+  const resize = () => {
+    positionAssistant();
+    if (panel.open) {
+      updateAssistantComposer();
+      if (assistantUi.follow) scroll.scrollTop = scroll.scrollHeight;
+    }
+  };
   addEventListener("scroll", positionAssistant, { passive: true });
-  addEventListener("resize", positionAssistant);
-  window.visualViewport?.addEventListener("resize", positionAssistant);
+  addEventListener("resize", resize);
+  window.visualViewport?.addEventListener("resize", resize);
   if (typeof ResizeObserver === "function") new ResizeObserver(positionAssistant).observe(byId("main"));
 }

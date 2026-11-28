@@ -131,7 +131,7 @@ class AdministrativeAssistantController {
             if (previous != null) settle(conversation, previous, "Substituída");
             var pending = new Pending(UUID.randomUUID(), now.plus(VALIDITY), reply.proposal());
             conversation.pending = pending;
-            view = new ProposalView(pending.id(), pending.until(), "Pendente", pending.proposal().card());
+            view = new ProposalView(pending.id(), pending.until(), "Pendente", pending.proposal().card(), pending.proposal().tool());
         }
         if (reply.customer() != null) conversation.context.customer = reply.customer();
         if (reply.quote() != null) conversation.context.quote = reply.quote();
@@ -147,7 +147,7 @@ class AdministrativeAssistantController {
             var message = conversation.messages.get(i);
             if (message.proposal() != null && message.proposal().id().equals(pending.id())) {
                 conversation.messages.set(i, new Message(message.role(), message.text(), message.cards(),
-                    new ProposalView(pending.id(), pending.until(), state, pending.proposal().card())));
+                    new ProposalView(pending.id(), pending.until(), state, pending.proposal().card(), pending.proposal().tool())));
                 return;
             }
         }
@@ -168,7 +168,7 @@ class AdministrativeAssistantController {
 
     record Question(@NotNull AdministrativeAssistant.Section section, @NotBlank @Size(max = 1000) String message, UUID draftId) {}
     record Decision(@NotNull Boolean confirm) {}
-    record ProposalView(UUID id, Instant expiresAt, String status, Card card) {}
+    record ProposalView(UUID id, Instant expiresAt, String status, Card card, Tool operation) {}
     record Message(String role, String text, List<Card> cards, ProposalView proposal) {}
     private record Pending(UUID id, Instant until, Proposal proposal) {}
 
