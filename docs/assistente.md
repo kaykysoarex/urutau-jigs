@@ -14,7 +14,7 @@ A assistente flutuante consulta os dados do painel e prepara operações para re
 | Preços | Valores padrão por modelo, valores por gramatura e divergências legadas | Alterar uma gramatura ou aplicar preços a todas as gramaturas dos modelos mencionados | Uma tabela por proposta. O cartão mostra o valor anterior, o novo e as combinações afetadas. |
 | Configurações | Mínimo vigente de lojista | Alterar o mínimo | A configuração comercial disponível é o mínimo de lojista. |
 | Documentos | Abrir, baixar e compartilhar PDF existente. Abrir prévia de rascunho. | Emissão definitiva depende da aprovação da proposta | O administrador controla o compartilhamento. |
-| Indicadores | Novos clientes, conversão, confirmações, entregas, valores comerciais, contagens, rankings e comparação mensal | — | Períodos usam America/Sao_Paulo. Os valores representam pedidos confirmados vigentes. |
+| Indicadores gerenciais | Valor confirmado, ticket, recorrência, conversão por emissão, classificação, rankings, maior pedido e comparação de períodos. Resumo e prioridades da operação atual. | — | Usa os mesmos serviços do [dashboard](dashboard.md), em America/Sao_Paulo. |
 | Produção | Fila FIFO, primeiro pedido, consolidação, demanda por modelo, gramatura e cor, prazos e pedidos relacionados | — | A consulta usa os itens históricos e guarda o recorte na sessão. O registro individual de fabricação fica para uma etapa posterior. |
 | Navegação | Abrir cliente, pedido, modelo, rascunho ou seção do painel | — | Atalhos apresentam os registros acessíveis pela sessão administrativa. |
 
@@ -31,7 +31,7 @@ O orquestrador interpreta a solicitação e chama um serviço Java específico. 
 | `DRAFTS`, `DRAFT`, `DRAFT_CREATE`, `DRAFT_DUPLICATE`, `DRAFT_UPDATE`, `DRAFT_DISCARD`, `ISSUE` | UUID de rascunho do administrador, origem, cliente, variantes, quantidades e instrução |
 | `CATALOG`, `PRODUCT_CREATE`, `PRODUCT_UPDATE` | Produto, gramaturas, códigos de cor, estado, nome e preços iniciais |
 | `PRICES`, `PRICE_UPDATE`, `SETTINGS`, `SETTINGS_UPDATE` | Modelo, gramatura, tabela, valor decimal ou padrão vigente e mínimo em unidades |
-| `INDICATORS` | Período, comparação mensal e ranking |
+| `INDICATORS` | Período na sessão, comparação equivalente, indicadores comerciais, rankings, resumo, atenção e operação atual. |
 | `DEMAND`, `DEMAND_LINK` | Modelos, gramatura, cor, situação do prazo e referências a pedidos relacionados. Consultas e navegação de fabricação em modo de leitura. |
 | `PRODUCTION_QUEUE`, `PRODUCTION_FIRST`, `PRODUCTION_DETAILS`, `PRODUCTION_LINK` | Filtro de prazo, pesquisa de cliente ou número de pedido quando aplicável. Consultas de leitura pelo [serviço de produção](producao.md). |
 
@@ -61,4 +61,6 @@ Na edição de preços, o Java resolve e valida modelos e gramaturas. A proposta
 - “Mostre as necessidades dos pedidos atrasados.” e “Abra a fabricação consolidada.”
 - “Mostre os detalhes de fabricação do primeiro pedido.”
 - “Quais pedidos possuem prazo para hoje?”
-- “Quanto vendemos neste mês?”
+- “Como está minha empresa neste mês?” e “Compare as vendas deste mês com o mês passado.”
+- “Qual é o meu ticket médio?” e “E para lojistas?”
+- “Qual gramatura possui maior saída?” e “Quais são minhas prioridades hoje?”

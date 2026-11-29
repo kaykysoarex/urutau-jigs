@@ -23,12 +23,12 @@ O JAR distribuído requer Java 21. Para compilar o código-fonte, instale també
            [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
        }
    }
-   java -jar ..\urutau-jigs-0.3.4.jar
+   java -jar ..\urutau-jigs-0.3.5.jar
    ```
 
 3. Abra [o painel local](http://127.0.0.1:8080/) e entre com uma das contas. Confira os valores em **Tabela de preços**. Os preços iniciais do catálogo oficial são cadastrados pelo Flyway. O H2 guarda os registros em `data/` da pasta onde a aplicação foi iniciada.
 
-Use `mvn spring-boot:run` para executar pelo código-fonte. Use `mvn clean verify` para executar os testes e gerar o JAR em `target/urutau-jigs-0.3.4.jar`. Em Linux, exporte as mesmas variáveis no ambiente do processo e execute o JAR com Java 21.
+Use `mvn spring-boot:run` para executar pelo código-fonte. Use `mvn clean verify` para executar os testes e gerar o JAR em `target/urutau-jigs-0.3.5.jar`. Em Linux, exporte as mesmas variáveis no ambiente do processo e execute o JAR com Java 21.
 
 ## Instalar o URUTAU JIGS como aplicativo
 
@@ -147,6 +147,12 @@ Na mesma página, abra **Fabricação consolidada** para somar os itens dos pedi
 
 A 0.3.4 usa o esquema Flyway V12 e as variáveis existentes no Railway.
 
+## Visão geral gerencial
+
+O painel abre o período no mês atual, em America/Sao_Paulo. Compare pedidos confirmados, iscas comercializadas, ticket, clientes e conversão com um período anterior equivalente. Os gráficos e rankings acompanham a seleção. A central de produção e os alertas mostram a situação atual.
+
+Use **Gerar análise gerencial** para consultar prioridades e recomendações baseadas nos registros. A assistente flutuante pode responder a perguntas como “Compare as vendas deste mês com o mês passado” e “Qual é o meu ticket médio?”. Consulte as [fórmulas, regras de elegibilidade e filtros](docs/dashboard.md).
+
 ## Assistente administrativa e catálogo
 
 Abra a URUTAU AI pelo botão flutuante. A assistente consulta clientes, pedidos, orçamentos, rascunhos, catálogo, preços e indicadores. Os cartões de operações mostram o que será alterado e exigem confirmação. Use **Duplicar** no histórico para criar um rascunho a partir de um documento emitido. O sistema recupera suas combinações, consulta os preços vigentes e sinaliza itens indisponíveis.
@@ -229,7 +235,7 @@ O provedor de IA interpreta mensagens livres e ajuda a esclarecer trechos ambíg
    GEMINI_MODEL=gemini-3.5-flash-lite
    ```
 
-3. Pare a execução anterior. Na mesma pasta `urutau-jigs`, recarregue o `.env` com o trecho de PowerShell da seção de instalação e execute `java -jar ..\urutau-jigs-0.3.4.jar`. A mesma pasta de trabalho mantém o acesso a `data/urutau.mv.db` quando o H2 padrão estiver em uso. Em **Comercial**, abra **Novo orçamento com IA** e interprete um pedido de teste como `3 Spinner 12g cor 03`.
+3. Pare a execução anterior. Na mesma pasta `urutau-jigs`, recarregue o `.env` com o trecho de PowerShell da seção de instalação e execute `java -jar ..\urutau-jigs-0.3.5.jar`. A mesma pasta de trabalho mantém o acesso a `data/urutau.mv.db` quando o H2 padrão estiver em uso. Em **Comercial**, abra **Novo orçamento com IA** e interprete um pedido de teste como `3 Spinner 12g cor 03`.
 
 O modelo padrão, inclusive com `GEMINI_MODEL` em branco, é o Gemini 3.5 Flash-Lite estável. O back-end usa a operação oficial `generateContent` com Structured Outputs. Os limites de uso dependem do projeto no Google. Se a cota acabar ou o serviço falhar, a interface informa o erro e o gerador manual continua disponível. [Modelo e modalidade gratuita](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite#pricing) · [Limites de uso](https://aistudio.google.com/docs/rate-limits)
 
@@ -266,26 +272,28 @@ Os testes de navegador executam o JAR gerado por `mvn clean verify` com um H2 de
 
 ```powershell
 python -m pip install -r src/test/browser/requirements.txt
-python -m playwright install chromium
-python src/test/browser/test_bulk_colors.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_whatsapp_share.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_pwa.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_mobile_layout.py target/urutau-jigs-0.3.4.jar --output target/auditoria-mobile
-python src/test/browser/test_quote_confirmation.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_quote_drafts.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_orders.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_customers.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_workspaces.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_assistant_admin.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_production.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_production_demand.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_production_demand.py target/urutau-jigs-0.3.4.jar --engine webkit
-python src/test/browser/test_weight_prices.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_weight_prices.py target/urutau-jigs-0.3.4.jar --engine webkit
-python src/test/browser/test_commercial_status.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_commercial_status.py target/urutau-jigs-0.3.4.jar --engine webkit
-python src/test/browser/test_assistant_redesign.py target/urutau-jigs-0.3.4.jar
-python src/test/browser/test_assistant_redesign.py target/urutau-jigs-0.3.4.jar --engine webkit
+python -m playwright install chromium webkit
+python src/test/browser/test_dashboard.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_dashboard.py target/urutau-jigs-0.3.5.jar --engine webkit
+python src/test/browser/test_bulk_colors.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_whatsapp_share.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_pwa.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_mobile_layout.py target/urutau-jigs-0.3.5.jar --output target/auditoria-mobile
+python src/test/browser/test_quote_confirmation.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_quote_drafts.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_orders.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_customers.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_workspaces.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_assistant_admin.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_production.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_production_demand.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_production_demand.py target/urutau-jigs-0.3.5.jar --engine webkit
+python src/test/browser/test_weight_prices.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_weight_prices.py target/urutau-jigs-0.3.5.jar --engine webkit
+python src/test/browser/test_commercial_status.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_commercial_status.py target/urutau-jigs-0.3.5.jar --engine webkit
+python src/test/browser/test_assistant_redesign.py target/urutau-jigs-0.3.5.jar
+python src/test/browser/test_assistant_redesign.py target/urutau-jigs-0.3.5.jar --engine webkit
 ```
 
 Se já tiver Chrome ou Edge instalado, use `--channel chrome` ou `--channel msedge` nos comandos de teste e dispense a instalação do Chromium pelo Playwright.
