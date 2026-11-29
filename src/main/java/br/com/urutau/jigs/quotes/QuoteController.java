@@ -74,8 +74,9 @@ class QuoteController {
     }
 
     @GetMapping
-    History history(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return quotes.history(page, size);
+    History history(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
+                    @RequestParam(required = false) QuoteDtos.Status status) {
+        return quotes.history(page, size, status);
     }
 
     @GetMapping("/{number:\\d+}")

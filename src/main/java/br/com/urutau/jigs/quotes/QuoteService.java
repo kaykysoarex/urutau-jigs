@@ -132,10 +132,16 @@ public class QuoteService {
 
     @Transactional(readOnly = true)
     History history(int page, int size) {
+        return history(page, size, null);
+    }
+
+    @Transactional(readOnly = true)
+    History history(int page, int size, QuoteDtos.Status status) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe uma página e um tamanho válidos.");
         }
-        var result = quotes.findAll(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id")));
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
+        var result = status == null ? quotes.findAll(pageable) : quotes.findByStatus(status, pageable);
         var summaries = result.getContent().stream().map(CommercialQuote::summary).toList();
         var confirmed = summaries.stream().filter(quote -> quote.status() == QuoteDtos.Status.CONFIRMADO)
                 .map(Summary::number).toList();

@@ -16,6 +16,11 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+  --commercial-status-pendente: #FEF3C7;
+  --commercial-status-em_producao: #DBEAFE;
+  --commercial-status-entregue: #DCFCE7;
+  --commercial-status-cancelado: #FEE2E2;
+  --commercial-status-pronto_para_entrega: #CCFBF1;
   --topbar-height: 60px;
   --layout-viewport-height: 100vh;
   --shadow: 0 2px 7px #17171e08, 0 10px 32px #17171e05;
@@ -94,10 +99,6 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .order-counts dd { font-size: 1.2rem; font-weight: 750; }
 .order-card { display: grid; align-content: start; gap: .55rem; overflow-wrap: anywhere; }
 .order-card h2 { min-width: 0; font-size: 1rem; }
-.overview-status { margin-top: .8rem; }
-.overview-status h2 { font-size: 1rem; }
-.overview-status ul { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: .55rem 0 0; padding: 0; }
-.overview-status li { min-width: 0; max-width: 100%; }
 .order-card-heading, .order-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .order-card-heading { justify-content: space-between; }
 .order-meta, .order-feedback, .order-counts dt, .order-facts dt, .order-lines span { color: var(--muted); font-size: .88rem; }
@@ -312,11 +313,11 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--brand); 
 }
 .commercial-status > span { min-width: 0; overflow-wrap: anywhere; }
 .commercial-status > .icon { flex: 0 0 .95rem; width: .95rem; height: .95rem; }
-.commercial-status[data-commercial-status="PENDENTE"] { --commercial-status-bg: #FEF3C7; --commercial-status-fg: #92400E; }
-.commercial-status[data-commercial-status="EM_PRODUCAO"] { --commercial-status-bg: #DBEAFE; --commercial-status-fg: #1D4ED8; }
-.commercial-status[data-commercial-status="ENTREGUE"] { --commercial-status-bg: #DCFCE7; --commercial-status-fg: #166534; }
-.commercial-status[data-commercial-status="CANCELADO"] { --commercial-status-bg: #FEE2E2; --commercial-status-fg: #B91C1C; }
-.commercial-status[data-commercial-status="PRONTO_PARA_ENTREGA"] { --commercial-status-bg: #CCFBF1; --commercial-status-fg: #115E59; }
+.commercial-status[data-commercial-status="PENDENTE"] { --commercial-status-bg: var(--commercial-status-pendente); --commercial-status-fg: #92400E; }
+.commercial-status[data-commercial-status="EM_PRODUCAO"] { --commercial-status-bg: var(--commercial-status-em_producao); --commercial-status-fg: #1D4ED8; }
+.commercial-status[data-commercial-status="ENTREGUE"] { --commercial-status-bg: var(--commercial-status-entregue); --commercial-status-fg: #166534; }
+.commercial-status[data-commercial-status="CANCELADO"] { --commercial-status-bg: var(--commercial-status-cancelado); --commercial-status-fg: #B91C1C; }
+.commercial-status[data-commercial-status="PRONTO_PARA_ENTREGA"] { --commercial-status-bg: var(--commercial-status-pronto_para_entrega); --commercial-status-fg: #115E59; }
 .state-pill.active { background: #ecf7ed; color: #24623b; }
 .threshold-block { display: grid; gap: .62rem; margin: .92rem 0; padding: .66rem .7rem .74rem; border: 1px solid #f6decb; border-radius: 9px; background: #fff8f1; }
 .threshold-copy { display: flex; align-items: flex-start; gap: .45rem; color: #693312; font-size: .8rem; line-height: 1.4; }

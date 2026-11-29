@@ -60,6 +60,7 @@ class AssistantCoordinator {
         Long sourceQuote;
         String incompleteCatalog;
         br.com.urutau.jigs.production.ProductionDtos.DemandFilter manufacturing;
+        br.com.urutau.jigs.dashboard.DashboardPeriods.Selection management;
     }
 
     Reply answer(Actor actor, AdministrativeAssistant.Section section, String message, UUID activeDraft, Context context) {
@@ -74,6 +75,7 @@ class AssistantCoordinator {
             return new Reply("O registro de fabricação ainda não está disponível. A fila mostra as iscas demandadas pelos pedidos ativos.");
         }
         Tool tool = AssistantDemand.intent(section, text, context.manufacturing != null);
+        if (tool == null && AssistantIndicators.manages(text, context.management != null)) tool = INDICATORS;
         if (tool == null) tool = AssistantProduction.intent(section, text);
         if (tool == null) tool = classify(text, section);
         if (context.awaiting != null && (tool == null || context.incompleteCatalog != null
@@ -160,9 +162,7 @@ class AssistantCoordinator {
             case CATALOG, PRICES -> catalog.list(actor, raw, has(text, "desativado", "inativo") ? Boolean.FALSE
                 : has(text, "modelos ativos", "modelos disponiveis") ? Boolean.TRUE : null, tool == PRICES);
             case SETTINGS -> catalog.threshold(actor, null);
-            case INDICATORS -> indicators.report(actor, has(text, "compar")
-                ? indicators.period("", List.of()) : indicators.period(text, dates(raw)),
-                has(text, "compar"), has(text, "mais vendid", "mais compr", "ranking"));
+            case INDICATORS -> indicators.report(actor, raw, text, context);
             case CUSTOMER_CREATE, CUSTOMER_EDIT, CUSTOMER_ACTIVATE -> commercial.customerChange(actor, tool, lookup, context.customer,
                 tool == CUSTOMER_CREATE ? newCustomerName(raw) : tool == CUSTOMER_EDIT && has(text, "nome") ? renamed(raw) : null,
                 tool == CUSTOMER_ACTIVATE ? null : phone(raw), !has(text, "desative", "desativar"));

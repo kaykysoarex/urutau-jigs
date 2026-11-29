@@ -337,7 +337,9 @@ function mountQuoteWorkspace(page) {
 async function navigate() {
   const requestedHash = location.hash;
   const hash = requestedHash === "#urutau-ai" ? "#novo-orcamento-ia" : requestedHash;
-  const route = routes[hash.slice(1)] ?? routes["novo-orcamento"];
+  const [path, query] = hash.slice(1).split("?", 2);
+  const params = new URLSearchParams(query);
+  const route = Object.hasOwn(routes, path) ? routes[path] : routes["novo-orcamento"];
   if (quotePage(route.page)) {
     const source = route.page === "ai" ? "IA" : "MANUAL";
     if (!state.session) draftUi.source = source;
@@ -350,6 +352,7 @@ async function navigate() {
   }
   state.routeHash = hash;
   const pageChanged = state.route?.page !== route.page;
+  if (pageChanged && state.route?.page === "overview") leaveDashboard();
   if (pageChanged && state.route?.page === "production") leaveProduction();
   state.route = route;
   const previewDialog = byId("preview-pdf-dialog");
@@ -382,17 +385,42 @@ async function navigate() {
     void updatePreview();
     void refreshDraftList();
   }
-  if (route.page === "history") void loadHistory(0);
-  if (route.page === "orders") void loadOrders(0);
+  if (route.page === "overview") void refreshDashboard();
+  if (route.page === "history") {
+    byId("history-status").value = params.get("status") === "PENDENTE" ? "PENDENTE" : "";
+    void loadHistory(0);
+  }
+  if (route.page === "orders") {
+    if (params.has("status")) {
+      const status = byId("order-status");
+      status.value = [...status.options].some(option => option.value === params.get("status")) ? params.get("status") : "";
+      byId("order-search").value = "";
+    }
+    void loadOrders(0);
+  }
   if (route.page === "production") {
     selectProductionView(route.consolidated === true);
+    if (!route.consolidated && params.has("prazo")) {
+      const deadline = byId("production-deadline");
+      deadline.value = Object.hasOwn(productionDeadline, params.get("prazo")) ? params.get("prazo") : "";
+      byId("production-search").value = "";
+    }
     void refreshProduction(pageChanged ? 0 : productionUi.page);
+  }
+  if (route.page === "manual" && params.get("abrir") === "rascunhos") {
+    void refreshDraftList().then(() => {
+      if (state.route?.page === "manual" && !byId("draft-list-toggle").hidden) byId("draft-list-toggle").open = true;
+    });
   }
   if (route.page === "customers") void loadCustomers(0);
   if (route.page === "catalog") { renderCatalog(); void loadCatalog(); }
   if (route.page === "prices") { renderPriceModels(); void loadCatalog(); }
   if (route.page === "settings") void loadSettings();
   if (route.page === "ai") void checkAI();
+  if (params.get("abrir") === "novo") {
+    if (route.page === "customers") byId("customer-new").click();
+    if (route.page === "catalog") byId("catalog-new").click();
+  }
 }
 
 async function loadCatalog() {
@@ -1136,10 +1164,12 @@ async function loadHistory(page) {
   content.replaceChildren(emptyState("Carregando orçamentos", "Aguarde enquanto os registros são consultados.", "archive"));
   pages.hidden = true;
   try {
-    const records = await api(`/api/quotes?page=${page}&size=20`);
+    const filter = byId("history-status").value;
+    const records = await api(`/api/quotes?page=${page}&size=20${filter ? "&status=PENDENTE" : ""}`);
     if (revision !== state.historyRevision) return;
     if (!records.content.length) {
-      content.replaceChildren(emptyState("Nenhum orçamento emitido", "Os próximos orçamentos aparecerão aqui com o respectivo PDF.", "archive", link("Criar orçamento", "#novo-orcamento")));
+      content.replaceChildren(filter ? emptyState("Nenhum orçamento pendente", "Consulte todos os orçamentos pelo filtro de estado.", "archive")
+        : emptyState("Nenhum orçamento emitido", "Os próximos orçamentos aparecerão aqui com o respectivo PDF.", "archive", link("Criar orçamento", "#novo-orcamento")));
       return;
     }
     const rows = records.content.map(record => {
@@ -1911,6 +1941,10 @@ function hasUnfinishedQuote() {
 
 function initialize() {
   bindEvents();
+  bindDashboard();
+  byId("history-status").addEventListener("change", event => {
+    location.hash = event.currentTarget.value ? "meus-orcamentos?status=PENDENTE" : "meus-orcamentos";
+  });
   const today = new Date();
   byId("header-date").dateTime = today.toISOString();
   byId("header-date").textContent = currentDateFormat.format(today);

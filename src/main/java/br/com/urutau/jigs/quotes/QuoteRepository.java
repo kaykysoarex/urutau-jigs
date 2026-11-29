@@ -17,6 +17,7 @@ import org.springframework.data.repository.query.Param;
 interface QuoteRepository extends JpaRepository<CommercialQuote, Long> {
     Optional<CommercialQuote> findByCreatedByAndRequestId(String createdBy, String requestId);
     long countByStatus(QuoteDtos.Status status);
+    Page<CommercialQuote> findByStatus(QuoteDtos.Status status, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select q from CommercialQuote q where q.id = :id")

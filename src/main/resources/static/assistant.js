@@ -245,11 +245,11 @@ async function openAssistantAction({ kind, target }) {
     if (product) openCatalogEditor(product);
     return;
   }
-  if (kind === "customer" || kind === "order") {
-    history.pushState(null, "", kind === "customer" ? "#clientes" : "#pedidos");
+  if (["customer", "customer-history", "order"].includes(kind)) {
+    history.pushState(null, "", kind === "order" ? "#pedidos" : "#clientes");
     await navigate();
-    if (kind === "customer") await openCustomer(id);
-    else await openCommercialOrder(id, "detail");
+    if (kind === "order") await openCommercialOrder(id, "detail");
+    else await openCustomer(id, kind === "customer-history");
   }
 }
 
@@ -273,6 +273,7 @@ async function decideAssistantProposal(proposal, confirm) {
   }
   if (state.route?.page === "history") void loadHistory(0);
   if (state.route?.page === "orders") void loadOrders(0);
+  if (state.route?.page === "overview") void refreshDashboard();
   if (state.route?.page === "production") void refreshProduction(productionUi.page);
   if (state.route?.page === "customers") void loadCustomers(0);
   if (state.route?.page === "manual" || state.route?.page === "ai") void updatePreview();
@@ -315,9 +316,9 @@ const assistantSuggestions = {
     ["Consultar preços", "tag", "Mostre a tabela de preços."]
   ],
   overview: [
-    ["Consultar rascunhos", "file-text", "Quais rascunhos tenho?"],
-    ["Ver vendas do mês", "tag", "Quanto vendemos neste mês?"],
-    ["Consultar fila de produção", "factory", "Mostre a fila de produção."]
+    ["Ver resumo do mês", "tag", "Como está minha empresa neste mês?"],
+    ["Comparar períodos", "receipt", "Compare as vendas deste mês com o mês passado."],
+    ["Ver prioridades", "clock", "Quais são minhas prioridades hoje?"]
   ]
 };
 
@@ -400,7 +401,7 @@ function positionAssistant() {
     const box = button.getBoundingClientRect();
     if (!box.width) return;
     const xValues = [box.left + 4, box.left + box.width / 2, box.right - 4];
-    const important = "button,a,input,select,textarea,summary,[role='button'],.summary-values,.summary-total,.summary-actions,.production-position,.production-demand,.production-card h2,.production-card .order-meta,.production-metrics dd,.demand-batches strong,.demand-batches span,.demand-batches small,#demand-scope,.sidebar";
+    const important = "button,a,input,select,textarea,summary,[role='button'],.summary-values,.summary-total,.summary-actions,.production-position,.production-demand,.production-card h2,.production-card .order-meta,.production-metrics dd,.demand-batches strong,.demand-batches span,.demand-batches small,#demand-scope,.dashboard-kpi strong,.dashboard-kpi small,.dashboard-row-heading,.dashboard-chart-detail,.dashboard-card h2,.sidebar";
     const overlaps = (y) => xValues.some(x => [y + 4, y + box.height / 2, y + box.height - 4].some(point =>
       document.elementsFromPoint(x, point).some(node => node !== button && !button.contains(node) && node.closest(important))));
     for (let offset = 0; box.top - offset >= 64; offset += 20) {

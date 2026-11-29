@@ -250,7 +250,7 @@ function showCustomerDialog(title) {
   byId("customer-title").focus({ preventScroll: true });
 }
 
-async function openCustomer(id) {
+async function openCustomer(id, showHistory = false) {
   const revision = ++customerUi.dialogRevision;
   customerUi.current = null;
   byId("customer-body").replaceChildren(element("p", "", "Carregando cadastro…"));
@@ -258,7 +258,10 @@ async function openCustomer(id) {
   showCustomerDialog("Cadastro do cliente");
   try {
     const detail = await api(`/api/customers/${id}`);
-    if (revision === customerUi.dialogRevision && byId("customer-dialog").open) renderCustomer(detail);
+    if (revision === customerUi.dialogRevision && byId("customer-dialog").open) {
+      renderCustomer(detail);
+      if (showHistory) byId("customer-body").querySelector(".customer-histories details:last-child").open = true;
+    }
   } catch (error) {
     if (revision === customerUi.dialogRevision) byId("customer-body").textContent = error.message;
   }

@@ -1,153 +1,186 @@
 package br.com.urutau.jigs.ai;
 
+import static br.com.urutau.jigs.ai.AssistantLanguage.*;
 import static br.com.urutau.jigs.ai.AssistantTools.*;
+import static br.com.urutau.jigs.dashboard.DashboardData.*;
+import static br.com.urutau.jigs.dashboard.DashboardInsights.money;
+import static br.com.urutau.jigs.dashboard.DashboardPeriods.Preset.*;
 
+import br.com.urutau.jigs.dashboard.DashboardCommercial;
+import br.com.urutau.jigs.dashboard.DashboardInsights;
+import br.com.urutau.jigs.dashboard.DashboardOperations;
+import br.com.urutau.jigs.dashboard.DashboardPeriods;
+import br.com.urutau.jigs.dashboard.DashboardRankings;
 import br.com.urutau.jigs.quotes.CommercialReadModel;
 import br.com.urutau.jigs.quotes.QuoteDtos.Status;
-import java.math.BigDecimal;
-import java.sql.Timestamp;
-import java.time.Clock;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.temporal.TemporalAdjusters;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class AssistantIndicators {
-    private static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
+    private static final Action OPEN = new Action("nav", "visao-geral", "Abrir Visão geral");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu");
     private final JdbcClient jdbc;
-    private final Clock clock;
+    private final DashboardPeriods periods;
+    private final DashboardCommercial commercial;
+    private final DashboardRankings rankings;
+    private final DashboardOperations operations;
+    private final DashboardInsights insights;
 
-    AssistantIndicators(JdbcClient jdbc, Clock clock) {
+    AssistantIndicators(JdbcClient jdbc, DashboardPeriods periods, DashboardCommercial commercial,
+                        DashboardRankings rankings, DashboardOperations operations, DashboardInsights insights) {
         this.jdbc = jdbc;
-        this.clock = clock;
+        this.periods = periods;
+        this.commercial = commercial;
+        this.rankings = rankings;
+        this.operations = operations;
+        this.insights = insights;
     }
 
-    record Period(LocalDate from, LocalDate until) {
-        Timestamp start() { return Timestamp.from(from.atStartOfDay(ZONE).toInstant()); }
-        Timestamp end() { return Timestamp.from(until.atStartOfDay(ZONE).toInstant()); }
-        String label() { return from + " a " + until.minusDays(1); }
+    static boolean manages(String text, boolean conversational) {
+        if (has(text, "confirme", "cancele", "cadastre", "registre", "altere", "entregue o", "duplique", "vincule",
+            "crie", "rascunho", "altere o preco")) return false;
+        return has(text, "ticket medio", "taxa de conversao", "maior pedido", "cliente mais compr", "maior saida",
+            "mais vendid", "situacoes precisam", "precisa da minha atencao", "prioridades", "analise comercial", "analise gerencial", "quantas entregas",
+            "como esta minha empresa", "como esta a producao", "resumo comercial", "resumo inteligente", "vendas foram feitas",
+            "clientes recorrentes", "ranking", "melhor cliente", "indicadores gerenciais")
+            || has(text, "compare", "comparacao") && has(text, "venda", "indicador", "comercial")
+            || has(text, "quantos pedidos", "quantas vendas") && has(text, "lojista", "consumidor final")
+            || conversational && text.startsWith("e ") && has(text, "lojista", "consumidor", "ticket", "ontem", "hoje",
+                "semana", "mes", "ano", "conversao", "cor", "gramatura", "cliente", "producao");
     }
 
-    Period period(String text, List<LocalDate> explicit) {
-        var now = LocalDate.now(clock.withZone(ZONE));
+    DashboardPeriods.Selection period(String text, List<LocalDate> explicit) {
         if (!explicit.isEmpty()) {
-            if (explicit.size() != 2 || explicit.getFirst().isAfter(explicit.getLast())) throw invalid("Informe o intervalo com duas datas válidas.");
-            return new Period(explicit.getFirst(), explicit.getLast().plusDays(1));
+            if (explicit.size() != 2) throw invalid("Informe duas datas válidas para o intervalo.");
+            return periods.select(PERSONALIZADO, explicit.getFirst(), explicit.getLast());
         }
-        var month = now.withDayOfMonth(1);
-        if (text.contains("ontem")) return new Period(now.minusDays(1), now);
-        if (text.contains("hoje")) return new Period(now, now.plusDays(1));
-        if (text.contains("mes passado")) return new Period(month.minusMonths(1), month);
-        if (text.contains("esta semana") || text.contains("nesta semana")) {
-            var monday = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-            return new Period(monday, monday.plusWeeks(1));
-        }
-        if (text.contains("este ano") || text.contains("neste ano")) return new Period(now.withDayOfYear(1), now.withDayOfYear(1).plusYears(1));
-        return new Period(month, month.plusMonths(1));
+        var preset = has(text, "ultimos tres meses", "ultimos 3 meses") ? MESES_3
+            : has(text, "ultimos 90 dias") ? DIAS_90 : has(text, "ultimos 30 dias") ? DIAS_30
+            : has(text, "esta semana", "nesta semana", "semana atual") ? SEMANA
+            : has(text, "este ano", "neste ano", "ano atual") ? ANO
+            : has(text, "este mes", "neste mes", "deste mes", "mes atual") ? MES
+            : has(text, "mes passado", "mes anterior") ? MES_ANTERIOR
+            : has(text, "hoje") ? HOJE : has(text, "ontem") ? ONTEM : MES;
+        return periods.select(preset, null, null);
     }
 
-    @Transactional(readOnly = true)
-    public Reply report(Actor actor, Period period, boolean compare, boolean rankings) {
-        actor.name();
+    Reply report(Actor actor, String raw, String text, AssistantCoordinator.Context context) {
+        var specified = dates(raw);
+        var period = context.management != null && specified.isEmpty()
+            && !has(text, "hoje", "ontem", "semana", "mes", "ano", "ultimos") ? context.management : period(text, specified);
+        context.management = period;
+        if (has(text, "maior pedido", "pedido de maior valor")) {
+            var largest = rankings.highest(period.current());
+            return largest == null ? new Reply("Nenhum pedido confirmado em " + label(period.current()) + ".")
+                : new Reply("Maior pedido confirmado em " + label(period.current()) + ".", List.of(new Card(
+                    "Pedido nº " + largest.orderNumber() + " · " + largest.client(),
+                    List.of(money(largest.amount()), largest.units() + " iscas"),
+                    List.of(new Action("order", Long.toString(largest.quoteNumber()), "Abrir pedido")))));
+        }
+        if (has(text, "como esta a producao") || text.matches("e (?:a )?producao(?: atualmente| agora)?")) return production();
+        if (has(text, "prioridades", "atencao", "resumo comercial", "resumo inteligente", "analise", "como esta minha empresa")) {
+            var report = insights.summarize(period, actor.name());
+            var onlyAttention = has(text, "prioridades", "atencao") && !has(text, "analise", "vendas", "empresa");
+            var cards = new ArrayList<Card>();
+            if (!onlyAttention) {
+                cards.add(new Card("Comercial · " + label(period.current()), report.commercial()));
+                cards.add(new Card("Produção atual", report.production(), List.of(new Action("nav", "producao", "Abrir produção"))));
+            }
+            cards.add(new Card("Precisa da sua atenção", report.attention().isEmpty()
+                ? List.of("Nenhuma situação sinalizada neste momento.") : report.attention(), List.of(OPEN)));
+            if (!report.actions().isEmpty()) cards.add(new Card("Ações sugeridas", report.actions()));
+            return new Reply(onlyAttention ? "Prioridades com base na situação atual." : "Resumo com os registros do painel.", cards);
+        }
+
+        var report = commercial.report(period);
+        var now = report.current();
         var cards = new ArrayList<Card>();
-        cards.add(summary(period));
-        if (compare) {
-            var previousMonth = LocalDate.now(clock.withZone(ZONE)).withDayOfMonth(1);
-            cards.add(summary(new Period(previousMonth.minusMonths(1), previousMonth)));
+        var details = new ArrayList<>(List.of(now.orders() + " pedidos confirmados · " + now.units() + " iscas",
+            "Valor comercial confirmado: " + money(now.amount()),
+            "Ticket médio: " + (now.ticket() == null ? "sem pedidos na base" : money(now.ticket())),
+            now.newCustomers() + " clientes novos · " + now.returningCustomers() + " recorrentes",
+            "Entregas no período: " + report.deliveries().orders() + " · " + report.deliveries().units() + " iscas",
+            "Orçamentos emitidos: " + now.quotes() + " · conversão: " + percent(now.conversion())));
+        if (has(text, "lojista", "consumidor", "tabela", "vendas foram feitas")) {
+            report.tiers().forEach(tier -> details.add((tier.code().equals("LOJISTA") ? "Lojista" : "Consumidor final")
+                + ": " + tier.orders() + " pedidos · " + tier.units() + " iscas · " + money(tier.amount())));
         }
-        if (rankings) {
-            cards.add(ranking(period, "Modelos mais vendidos", "i.model_name", false));
-            cards.add(ranking(period, "Gramaturas mais vendidas", "i.weight_grams", false));
-            cards.add(ranking(period, "Cores mais vendidas", "i.color_code", false));
-            cards.add(ranking(period, "Clientes por quantidade", "c.name", false));
-            cards.add(ranking(period, "Clientes por valor", "c.name", true));
+        cards.add(new Card(label(period.current()), details, List.of(OPEN)));
+        if (has(text, "compar", "mudou", "variacao")) {
+            var variation = report.changes().get("amount");
+            cards.add(new Card("Comparação com " + label(period.previous()), List.of(
+                "Valor anterior: " + money(report.previous().amount()),
+                "Diferença: " + money(variation.difference()) + " · " + percent(variation.percent()),
+                "Pedidos anteriores: " + report.previous().orders() + " · iscas: " + report.previous().units(),
+                period.comparisonBasis())));
         }
-        return new Reply("Indicadores comerciais em America/Sao_Paulo. Valores de pedidos confirmados representam compromissos comerciais.",
-            List.copyOf(cards));
+        boolean productRanking = has(text, "vendid", "ranking", "maior saida", "gramatura", "combinacao", "e as cores");
+        if (productRanking) {
+            var dimension = has(text, "gramatura") ? Dimension.GRAMATURA : has(text, "cor") ? Dimension.COR
+                : has(text, "combinacao") ? Dimension.COMBINACAO : Dimension.MODELO;
+            var list = rankings.products(period.current(), dimension, has(text, "por valor") ? Sort.VALOR : Sort.ISCAS, 0).content();
+            cards.add(new Card("Produtos mais comercializados", list.isEmpty() ? List.of("Sem pedidos confirmados.")
+                : list.stream().map(row -> productLabel(row) + " · " + row.units() + " iscas · " + money(row.amount())).toList(), List.of(OPEN)));
+        }
+        if (has(text, "mais compr", "melhor cliente", "ranking de clientes")) {
+            var list = rankings.customers(period.current(), has(text, "por pedidos") ? Sort.PEDIDOS
+                : has(text, "por unidades", "por iscas") ? Sort.ISCAS : Sort.VALOR, 0).content();
+            cards.add(new Card("Clientes com maior movimentação", list.isEmpty() ? List.of("Sem pedidos confirmados.")
+                : list.stream().map(row -> row.name() + (row.id() == null ? " · sem cadastro vinculado, orçamento " + row.quoteNumber() : "")
+                    + " · " + row.orders() + " pedidos · " + money(row.amount())).toList(), List.of(OPEN)));
+        }
+        return new Reply("Indicadores comerciais em America/Sao_Paulo.", cards);
     }
 
-    private Card summary(Period period) {
-        var budgets = query("""
-            select count(*) as issued, coalesce(sum(case when q.status = 'PENDENTE' then 1 else 0 end),0) as pending,
-                count(o.number) as converted
-            from commercial_quote q left join commercial_order o on o.quote_id = q.id
-            where q.created_at >= :start and q.created_at < :end
-            """, period).query().singleRow();
-        var sales = query("""
-            select count(*) as confirmed,
-                coalesce(sum(case when q.status = 'CONFIRMADO' and o.delivered_at is null then 1 else 0 end),0) as production,
-                coalesce(sum(case when q.status = 'CANCELADO' then 1 else 0 end),0) as cancelled,
-                coalesce(sum(case when q.status = 'CONFIRMADO' then q.total_quantity else 0 end),0) as units,
-                coalesce(sum(case when q.status = 'CONFIRMADO' then q.total else 0 end),0) as amount,
-                coalesce(avg(case when q.status = 'CONFIRMADO' then q.total else null end),0) as average_value,
-                coalesce(sum(case when q.status = 'CONFIRMADO' and q.price_tier = 'LOJISTA' then 1 else 0 end),0) as wholesale,
-                coalesce(sum(case when q.status = 'CONFIRMADO' and q.price_tier = 'CONSUMIDOR_FINAL' then 1 else 0 end),0) as retail
-            from commercial_order o join commercial_quote q on q.id = o.quote_id
-            where o.confirmed_at >= :start and o.confirmed_at < :end
-            """, period).query().singleRow();
-        var delivery = query("""
-            select count(*) as delivered, coalesce(sum(q.total_quantity),0) as units
-            from commercial_order o join commercial_quote q on q.id = o.quote_id
-            where o.delivered_at >= :start and o.delivered_at < :end and q.status = 'CONFIRMADO'
-            """, period).query().singleRow();
-        long newCustomers = query("select count(*) from commercial_customer where created_at >= :start and created_at < :end",
-            period).query(Long.class).single();
-        long clients = jdbc.sql("select count(*) from commercial_customer").query(Long.class).single();
-        int issued = ((Number) budgets.get("issued")).intValue();
-        int converted = ((Number) budgets.get("converted")).intValue();
-        var conversion = issued == 0 ? "0%" : java.text.NumberFormat.getPercentInstance(java.util.Locale.forLanguageTag("pt-BR"))
-            .format((double) converted / issued);
-        return new Card(period.label(), List.of("Clientes cadastrados: " + clients + " · novos: " + newCustomers,
-            "Orçamentos emitidos: " + issued + " · pendentes: " + budgets.get("pending"),
-            "Conversão de orçamentos do período: " + converted + " · " + conversion,
-            "Confirmações no período: " + sales.get("confirmed") + " · em produção: " + sales.get("production")
-                + " · cancelados após confirmação: " + sales.get("cancelled"),
-            "Entregas no período: " + delivery.get("delivered") + " · iscas entregues: " + delivery.get("units"),
-            "Iscas em pedidos confirmados vigentes: " + sales.get("units"),
-            "Valor comercial confirmado: " + AssistantCatalog.money(decimal(sales.get("amount"))) + " · média: "
-                + AssistantCatalog.money(decimal(sales.get("average_value"))),
-            "Pedidos de lojistas: " + sales.get("wholesale") + " · consumidores finais: " + sales.get("retail")));
+    private Reply production() {
+        var snapshot = operations.current();
+        var queue = snapshot.queue();
+        var details = new ArrayList<>(List.of(queue.orders() + " pedidos · " + queue.demandedUnits() + " iscas demandadas",
+            queue.overdue() + " em atraso · " + queue.dueToday() + " vencem hoje · " + queue.upcoming() + " com prazo próximo"));
+        if (queue.first() != null) details.add("Primeiro na fila: pedido nº " + queue.first().orderNumber());
+        if (snapshot.topModel() != null) details.add("Maior demanda ativa: " + snapshot.topModel().name());
+        return new Reply("Situação atual da produção.", List.of(new Card("Fila de produção", details,
+            List.of(new Action("nav", "producao", "Abrir produção"), new Action("nav", "fabricacao-consolidada", "Abrir fabricação consolidada")))));
     }
 
-    private Card ranking(Period period, String title, String dimension, boolean amount) {
-        // Identifiers are private constants from report(), never input from a message or provider.
-        boolean customers = dimension.equals("c.name");
-        String sql = "select " + dimension + " as label, sum(" + (customers ? "q.total_quantity" : "i.quantity")
-            + ") as units, sum(" + (customers ? "q.total" : "i.subtotal") + ") as amount from commercial_order o "
-            + "join commercial_quote q on q.id = o.quote_id "
-            + (customers ? "join commercial_customer c on c.id = q.customer_id " : "join commercial_quote_item i on i.quote_id = q.id ")
-            + "where o.confirmed_at >= :start and o.confirmed_at < :end and q.status = 'CONFIRMADO' group by "
-            + dimension + (customers ? ", c.id" : "") + " order by " + (amount ? "amount" : "units") + " desc, label limit 5";
-        var values = query(sql, period).query().listOfRows().stream().map(row -> row.get("label") + " · " + row.get("units")
-            + " unidades · " + AssistantCatalog.money(decimal(row.get("amount")))).toList();
-        return new Card(title, values.isEmpty() ? List.of("Sem pedidos confirmados neste período.") : values);
+    private static String productLabel(Product product) {
+        var parts = new ArrayList<String>();
+        if (product.name() != null) parts.add(product.name());
+        if (product.weight() != null) parts.add(product.weight() + " g");
+        if (product.color() != null) parts.add("Cor " + product.color());
+        return String.join(" · ", parts);
     }
 
-    @Transactional(readOnly = true)
-    public Reply records(Actor actor, Period period, boolean orders, String status, boolean highest) {
+    private static String label(DashboardPeriods.Window window) { return DATE.format(window.from()) + " a " + DATE.format(window.through()); }
+    private static String percent(java.math.BigDecimal percent) {
+        return percent == null ? "sem base comparativa" : percent.toPlainString().replace('.', ',') + "%";
+    }
+
+    Reply records(Actor actor, DashboardPeriods.Selection period, boolean orders, String status, boolean highest) {
         actor.name();
+        var window = period.current();
+        if (highest && orders) {
+            var largest = rankings.highest(window);
+            return largest == null ? new Reply("Nenhum pedido confirmado no período.")
+                : new Reply("Maior pedido confirmado em " + label(window) + ".", List.of(new Card(largest.client(),
+                    List.of(money(largest.amount())), List.of(new Action("order", Long.toString(largest.quoteNumber()), "Abrir pedido")))));
+        }
         String when = orders ? "o.confirmed_at" : "q.created_at";
         var sql = "select q.id, q.client_name, q.status, q.total, q.total_quantity, o.number, o.delivered_at from commercial_quote q "
             + (orders ? "join" : "left join") + " commercial_order o on o.quote_id = q.id where " + when
             + " >= :start and " + when + " < :end and (:status = '' or q.status = :status)"
             + " order by " + (highest ? "q.total desc" : when + " desc") + ", q.id desc limit " + (highest ? "1" : "12");
-        var values = query(sql, period).param("status", status).query().listOfRows();
-        return new Reply(values.isEmpty() ? "Nenhum registro em " + period.label() + "." : "Registros de " + period.label() + ".",
-            values.stream().map(row -> new Card((orders ? "Pedido nº " + row.get("number") : "Orçamento nº " + row.get("id"))
-                + " · " + row.get("client_name"), List.of(row.get("status").toString(), row.get("total_quantity") + " unidades · "
-                    + AssistantCatalog.money(decimal(row.get("total")))), List.of(new Action("order", row.get("id").toString(), "Abrir registro")),
-                CommercialReadModel.displayStatus(Status.valueOf(row.get("status").toString()),
-                    row.get("number") != null, row.get("delivered_at") != null))).toList());
+        var values = jdbc.sql(sql).param("start", window.start()).param("end", window.end()).param("status", status)
+            .query((row, index) -> new Card((orders ? "Pedido nº " + row.getLong("number") : "Orçamento nº " + row.getLong("id"))
+                + " · " + row.getString("client_name"), List.of(row.getString("status"), row.getLong("total_quantity") + " unidades · "
+                    + money(row.getBigDecimal("total"))), List.of(new Action("order", Long.toString(row.getLong("id")), "Abrir registro")),
+                CommercialReadModel.displayStatus(Status.valueOf(row.getString("status")),
+                    row.getObject("number") != null, row.getObject("delivered_at") != null))).list();
+        return new Reply(values.isEmpty() ? "Nenhum registro em " + label(window) + "." : "Registros de " + label(window) + ".", values);
     }
-
-    private JdbcClient.StatementSpec query(String sql, Period period) {
-        return jdbc.sql(sql).param("start", period.start()).param("end", period.end());
-    }
-    private static BigDecimal decimal(Object value) { return new BigDecimal(value.toString()); }
 }

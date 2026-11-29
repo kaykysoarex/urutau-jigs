@@ -17,7 +17,7 @@ from test_whatsapp_share import issue_quote, variant_for_fixture
 WIDTHS = (320, 360, 375, 390, 393, 414, 430, 480, 768, 1024, 1280, 1440, 1920)
 LANDSCAPES = ((568, 320), (844, 390), (1024, 600))
 ROUTES = {
-    "overview": "#overview-title",
+    "overview": "#dashboard-status .dashboard-status-control",
     "orders": "#orders-list .order-card",
     "customers": "#customer-search",
     "manual": "#item-model:not(:disabled)",
