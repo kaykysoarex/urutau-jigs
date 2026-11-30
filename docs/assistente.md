@@ -15,10 +15,10 @@ A assistente flutuante consulta os dados do painel e prepara operações para re
 | Configurações | Mínimo vigente de lojista | Alterar o mínimo | A configuração comercial disponível é o mínimo de lojista. |
 | Documentos | Abrir, baixar e compartilhar PDF existente. Abrir prévia de rascunho. | Emissão definitiva depende da aprovação da proposta | O administrador controla o compartilhamento. |
 | Indicadores gerenciais | Valor confirmado, ticket, recorrência, conversão por emissão, classificação, rankings, maior pedido e comparação de períodos. Resumo e prioridades da operação atual. | — | Usa os mesmos serviços do [dashboard](dashboard.md), em America/Sao_Paulo. |
-| Produção | Fila FIFO, primeiro pedido, consolidação, demanda por modelo, gramatura e cor, prazos e pedidos relacionados | — | A consulta usa os itens históricos e guarda o recorte na sessão. O registro individual de fabricação fica para uma etapa posterior. |
+| Produção | Fila FIFO, demandas e prazos, histórico de fabricação, produtividade e progresso provisório | Registrar lotes e corrigir lançamentos | As gravações exigem proposta e confirmação. A disponibilidade segue as regras de reconciliação. |
 | Navegação | Abrir cliente, pedido, modelo, rascunho ou seção do painel | — | Atalhos apresentam os registros acessíveis pela sessão administrativa. |
 
-Os relatórios exibem totais conforme a data do evento considerado, como emissão, confirmação ou entrega. Consultas resumidas exibem uma amostra e indicam a tela em que o administrador pode consultar os demais resultados. Estoque, registro de fabricação, finanças e infraestrutura ficam fora das ferramentas.
+Os relatórios exibem totais conforme a data do evento considerado, como emissão, confirmação ou entrega. Consultas resumidas exibem uma amostra e indicam a tela em que o administrador pode consultar os demais resultados. Distribuição individual de lotes, estoque, finanças e infraestrutura ficam fora das ferramentas.
 
 ## Ferramentas e parâmetros
 
@@ -34,6 +34,7 @@ O orquestrador interpreta a solicitação e chama um serviço Java específico. 
 | `INDICATORS` | Período na sessão, comparação equivalente, indicadores comerciais, rankings, resumo, atenção e operação atual. |
 | `DEMAND`, `DEMAND_LINK` | Modelos, gramatura, cor, situação do prazo e referências a pedidos relacionados. Consultas e navegação de fabricação em modo de leitura. |
 | `PRODUCTION_QUEUE`, `PRODUCTION_FIRST`, `PRODUCTION_DETAILS`, `PRODUCTION_LINK` | Filtro de prazo, pesquisa de cliente ou número de pedido quando aplicável. Consultas de leitura pelo [serviço de produção](producao.md). |
+| `MANUFACTURING_REGISTER`, `MANUFACTURING_CORRECT` | Variante e quantidade por lote. Uma correção exige lote, revisão, quantidade final e justificativa. Propostas podem reunir várias variantes em uma única transação. |
 
 ## Confirmação e auditoria
 
@@ -60,6 +61,10 @@ Na edição de preços, o Java resolve e valida modelos e gramaturas. A proposta
 - “Quantas Urunaja preciso produzir?”, “Separe por gramatura.”, “E as cores de 10g?” e “Quais clientes pediram a cor 04?” podem ser enviadas em sequência.
 - “Mostre as necessidades dos pedidos atrasados.” e “Abra a fabricação consolidada.”
 - “Mostre os detalhes de fabricação do primeiro pedido.”
+- “Fabriquei 3 Urunaja de 10g na cor 03 e 4 Spinner de 12g na cor 01.”
+- “Quantas Urunaja de 10g foram fabricadas hoje?” e depois “Registre mais 2 da cor 03.”
+- “Corrija meu último registro de 2 para 1 unidades” e depois “Motivo: contagem revisada.”
+- “Mostre os registros que fiz hoje.” ou “Qual modelo teve maior produção neste mês?”
 - “Quais pedidos possuem prazo para hoje?”
 - “Como está minha empresa neste mês?” e “Compare as vendas deste mês com o mês passado.”
 - “Qual é o meu ticket médio?” e “E para lojistas?”

@@ -1,4 +1,4 @@
-# Produção na versão 0.3.4
+# Produção na versão 0.3.7
 
 A página **Operacional → Produção** mostra as necessidades de fabricação dos pedidos comercialmente confirmados que continuam em produção. A página **Pedidos** mantém as ações comerciais. Use **Abrir em Pedidos** nos detalhes da fila para acompanhar, cancelar ou registrar a entrega pelo fluxo existente.
 
@@ -28,7 +28,29 @@ Os indicadores do recorte mostram pedidos distintos, iscas demandadas, modelos, 
 
 **Ver pedidos** consulta as origens da combinação no mesmo recorte. Cada linha indica cliente, número, unidades, confirmação, posição FIFO e prazo. A soma de todas as páginas corresponde ao subtotal consultado. Os identificadores de pedido, orçamento e variante podem ser usados para futuras operações de fabricação. Nesta etapa, as unidades representam demanda comercial.
 
-Os totais são calculados em Java a partir de uma consulta agrupada por pedido e combinação na mesma transação de leitura. A API pagina modelos e pedidos relacionados em blocos de 12. Uma consulta abrangente percorre os grupos de itens ativos para calcular totais completos. O esquema permanece na V12.
+Os totais são calculados em Java a partir de uma consulta agrupada por pedido e combinação na mesma transação de leitura. A API pagina modelos e pedidos relacionados em blocos de 12. Os saldos de fabricação são da variante na fila completa, inclusive ao aplicar filtros comerciais à lista.
+
+## Registro e correções
+
+Em **Fabricação consolidada**, expanda o modelo e use **Registrar fabricação** na combinação. Digite a quantidade ou use os atalhos de 5, 10, 20 e 50. A prévia calcula os valores anterior, novo e acumulado no servidor. Confirme para gravar. O limite é a demanda ativa da variante menos o saldo disponível do grupo atual. Uma combinação desativada pode ser fabricada enquanto aparece na demanda elegível.
+
+Em **Histórico de fabricação**, use os filtros para localizar o lançamento. **Ver lote e correções** abre a sequência original e permite registrar uma correção com justificativa. Uma correção aplica somente a diferença. Zero estorna toda a quantidade do lote. Correções para cima exigem capacidade disponível e ficam bloqueadas em lotes retidos para reconciliação. Cada revisão preserva o lançamento e as revisões anteriores.
+
+### Saldo e reconciliação
+
+O saldo fabricado histórico é a soma de lançamentos e correções. A disponibilidade considera apenas lotes posteriores à mais recente primeira saída de um pedido confirmado da variante, por entrega ou cancelamento. Um lote guarda o identificador do evento de saída vigente no momento do registro.
+
+Quando um pedido sai, os lotes válidos anteriores ficam em reconciliação. A tela sinaliza possível excedente quando a soma supera a demanda atual. O destino dessas unidades ainda não é conhecido. A variante com saldo retido fica bloqueada para novos registros até uma futura reconciliação ou até que correções justificadas de erros comprovados levem esse saldo a zero. Uma nova confirmação não libera unidades retidas. O cancelamento de um orçamento que nunca foi confirmado não afeta o saldo.
+
+A porcentagem provisória é o saldo disponível dividido pela demanda ativa, arredondado para baixo, quando existe demanda e a situação permite. A fila conserva a ordem comercial. Cada lote tem um identificador próprio, permitindo relacioná-lo futuramente a diversos itens de pedidos. A disponibilidade indica quantidade elegível para futura distribuição sem transições automáticas de status.
+
+### Persistência e concorrência
+
+A migração Flyway V13 cria três tabelas. `manufacturing_operation` registra identidade idempotente, assinatura do conteúdo, autor, origem e instante UTC. `manufacturing_entry` preserva variante, modelo, gramatura e cor, evento de saída, quantidade anterior, nova, diferença e justificativa. A correção referencia o lote original e tem uma revisão própria. `manufacturing_guard` serializa lançamentos, correções e transições comerciais que afetam demanda. O bloqueio é transacional e compartilhado entre instâncias.
+
+Uma proposta com várias variantes grava todos os lançamentos juntos. A confirmação revalida capacidade e prévia ou revisão. Repetir a mesma tentativa e conteúdo devolve o resultado gravado. Se a resposta se perder, use **Consultar tentativa** antes de repetir. O navegador guarda apenas o identificador pendente na sessão local e os endpoints exigem acesso administrativo. O registro fica indisponível offline.
+
+Os tipos de auditoria são `MANUFACTURING_REGISTER` e `MANUFACTURING_CORRECT`. A tela e a URUTAU AI usam os mesmos serviços de gravação. O esquema inicia com o histórico vazio.
 
 ## Atualização e acesso
 

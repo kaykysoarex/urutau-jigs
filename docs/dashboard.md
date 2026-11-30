@@ -43,4 +43,6 @@ Atividades recentes mostram até dez movimentos registrados em orçamentos, pedi
 
 O botão **Gerar análise gerencial** prepara o resumo a partir de regras no Java. Ele reúne compras, comparação, produtos mais vendidos, recorrência, demanda atual e prioridades. As consultas gerenciais da assistente flutuante compartilham os serviços do painel e podem manter o último período explícito na sessão. O [catálogo de capacidades da assistente](assistente.md) traz exemplos.
 
-As rotas autenticadas estão em /api/dashboard. As respostas usam Cache-Control: no-store. O resumo depende de ação explícita. As consultas gerenciais do painel não enviam dados para Gemini. A versão usa as tabelas e índices existentes do Flyway V12 e usa as configurações existentes do Railway.
+As rotas autenticadas estão em /api/dashboard. As respostas usam Cache-Control: no-store. O resumo depende de ação explícita. As consultas gerenciais do painel não enviam dados para Gemini. A versão usa as configurações existentes do Railway.
+
+Em **Produção**, a produtividade usa um período operacional próprio. Os totais de hoje, da semana e do mês seguem America/Sao_Paulo. A média usa todos os dias do intervalo selecionado, inclusive dias sem registro. As correções atualizam a produção líquida na data original do lote e permanecem no histórico com sua própria data. As barras por modelo e por dia representam fabricação registrada. O progresso provisório depende do saldo elegível da fila atual. Consulte as [regras de fabricação e reconciliação](producao.md).
