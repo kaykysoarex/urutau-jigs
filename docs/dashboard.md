@@ -2,6 +2,10 @@
 
 O painel reúne o desempenho comercial de um período e a situação operacional atual. O mês em curso é o período inicial. Os dados são consultados sob demanda, com áreas de carregamento independentes. O aplicativo informa quando perde conexão e limpa os dados do painel.
 
+Na **Visão geral**, **Comercial** abre com o valor confirmado, os indicadores, a evolução, os status e a conversão. Use **Comparar períodos** para ver a base anterior e as diferenças. O detalhe do gráfico pode ser selecionado por toque ou pelos botões Anterior e Próximo.
+
+**Produção** mostra a fila ativa, os vencimentos, o primeiro pedido e a maior demanda, com atalhos para a FIFO e a fabricação consolidada. **Análises** reúne rankings, clientes, tabelas comerciais, atividades e o Resumo inteligente. Escolha uma categoria no ranking para mudar entre modelos, gramaturas, cores, combinações e clientes. O período selecionado é compartilhado entre Comercial e Análises. Abra **Precisa da sua atenção** em qualquer aba para acessar os avisos e seus registros.
+
 ## Períodos e comparação
 
 Os filtros são Hoje, Ontem, Esta semana, Este mês, Mês anterior, Últimos 30 dias, Últimos 90 dias, Este ano e Personalizado. As datas são inclusivas na interface. As consultas convertem a data civil de America/Sao_Paulo para limites UTC semiabertos e cortam o dia em andamento no horário da consulta. A semana começa na segunda-feira. O intervalo personalizado termina até hoje e pode abranger até cinco anos.

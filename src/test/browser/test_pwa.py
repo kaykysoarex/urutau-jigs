@@ -1,4 +1,4 @@
-"""Valida a PWA em Chromium, com H2 isolado e um segundo worker servido localmente."""
+"""Valida a PWA com H2 isolado e um segundo worker servido localmente."""
 
 from argparse import ArgumentParser
 from contextlib import contextmanager
@@ -19,8 +19,8 @@ from test_quote_confirmation import assert_clean_form
 
 
 WORKER = "/service-worker.js"
-CACHE = "urutau-jigs-pwa-0.3.5"
-NEXT_CACHE = "urutau-jigs-pwa-0.3.5-browser-next"
+CACHE = "urutau-jigs-pwa-0.3.6"
+NEXT_CACHE = "urutau-jigs-pwa-0.3.6-browser-next"
 UNRELATED_CACHE = "qa-cache-fora-da-pwa"
 PNG_ICONS = {
     "/icons/icon-192.png": 192,
@@ -85,6 +85,8 @@ def staged_origin(upstream_url):
                     content = content.replace(CACHE.encode(), NEXT_CACHE.encode())
                 self.send_response_only(result.status, result.reason)
                 for key, value in result.getheaders():
+                    if self.path == "/login" and key.lower() == "set-cookie" and value.startswith("URUTAU_REMEMBER_ME="):
+                        self.server.remember_attributes = {attribute.strip().lower() for attribute in value.split(";")[1:]}
                     if key.lower() not in {"connection", "content-length", "transfer-encoding"}:
                         self.send_header(key, value)
                 self.send_header("Content-Length", str(len(content)))
@@ -100,6 +102,7 @@ def staged_origin(upstream_url):
     with TestOrigin(("127.0.0.1", 0), PassThrough) as server:
         server.new_version = False
         server.unavailable = False
+        server.remember_attributes = set()
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -148,7 +151,7 @@ def cached_paths(page):
     }""")
 
 
-def check_manifest(page, context):
+def check_manifest(page, context, engine):
     delivered = page.request.get("/manifest.webmanifest", max_redirects=0)
     assert delivered.ok and "application/manifest+json" in delivered.headers["content-type"], delivered.headers
     manifest = delivered.json()
@@ -171,6 +174,8 @@ def check_manifest(page, context):
     expect(page.locator('link[rel="apple-touch-icon"]')).to_have_attribute("href", "/icons/apple-touch-icon.png")
     expect(page.locator('link[rel~="icon"]')).to_have_attribute("href", "/icons/favicon.ico")
 
+    if engine != "chromium":
+        return
     devtools = context.new_cdp_session(page)
     try:
         assert devtools.send("Page.getAppManifest")["errors"] == []
@@ -203,7 +208,7 @@ def create_issued_quote(page):
     return quote["number"], variant
 
 
-def check_connectivity_and_auth(page, context, server, variant, quote_number):
+def check_connectivity_and_auth(page, context, server, variant, quote_number, engine):
     assert page.evaluate("""async number => {
         const paths = ["/api/session", "/api/catalog", "/api/ai", "/api/quotes", "/api/production", "/api/production/consolidated", "/api/dashboard/commercial", "/api/dashboard/attention", `/api/quotes/${number}/pdf`];
         const statuses = await Promise.all(paths.map(path => fetch(path).then(response => response.ok)));
@@ -214,8 +219,9 @@ def check_connectivity_and_auth(page, context, server, variant, quote_number):
     } == {CACHE: PUBLIC_CACHE_PATHS}
     # O Remember Me deve seguir funcionando quando só o cookie de sessão desaparece.
     remember = next(cookie for cookie in context.cookies() if cookie["name"] == "URUTAU_REMEMBER_ME")
-    assert remember["httpOnly"] and remember["sameSite"] == "Lax"
-    assert 89 * 86400 < remember["expires"] - time() <= 90 * 86400 + 60
+    if engine == "chromium":
+        assert remember["httpOnly"] and remember["sameSite"] == "Lax"
+        assert 89 * 86400 < remember["expires"] - time() <= 90 * 86400 + 60
     context.clear_cookies(name="JSESSIONID")
     page.reload()
     expect(page.locator("#item-model")).to_be_enabled()
@@ -246,7 +252,8 @@ def check_connectivity_and_auth(page, context, server, variant, quote_number):
         page.locator('a[data-page="history"]').tap()
         expect(page.locator("#pwa-offline")).to_be_visible()
         offline = page.goto("/")
-        assert offline.from_service_worker
+        if engine == "chromium":
+            assert offline.from_service_worker
         expect(page.get_by_role("heading", name="Você está sem conexão.")).to_be_visible()
         expect(page.locator("#client-name")).to_have_count(0)
         assert page.evaluate("""async () => {
@@ -343,6 +350,12 @@ def check_install_modes(browser, base_url, username, password):
                 expect(review).to_be_enabled()
                 review.tap()
                 expect(page.locator("#summary-quantity")).to_have_text("3 unidades")
+                page.locator("#nav-toggle").tap()
+                page.locator('a[data-page="overview"]').tap()
+                expect(page.get_by_role("tabpanel", name="Comercial")).to_be_visible()
+                page.get_by_role("tab", name="Produção", exact=True).tap()
+                expect(page.get_by_role("tabpanel", name="Produção")).to_be_visible()
+                expect(page.locator("#dashboard-filters")).to_be_hidden()
             else:
                 expect(button).to_be_visible()
                 button.tap()
@@ -358,11 +371,14 @@ def check_install_modes(browser, base_url, username, password):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path, help="Caminho do JAR executável gerado pelo Maven")
+    parser.add_argument("--engine", choices=("chromium", "webkit"), default="chromium")
     parser.add_argument("--channel", choices=["chrome", "msedge"], help="Use um navegador já instalado")
     args = parser.parse_args()
+    if args.channel and args.engine != "chromium":
+        parser.error("--channel exige Chromium")
     with isolated_application(args.jar.resolve(strict=True)) as (upstream, username, password), \
             staged_origin(upstream) as (server, base_url), sync_playwright() as playwright:
-        with playwright.chromium.launch(channel=args.channel) as browser:
+        with getattr(playwright, args.engine).launch(channel=args.channel) as browser:
             with browser.new_context(
                 base_url=base_url, viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True,
             ) as context:
@@ -370,14 +386,15 @@ def main():
                 page.goto("/")
                 expect(page.get_by_role("button", name="Entrar")).to_be_visible()
                 wait_for_worker(page)
-                check_manifest(page, context)
-                print("OK manifesto, ícones e worker ativo no Chromium em perfil de teste", flush=True)
+                check_manifest(page, context, args.engine)
+                print(f"OK manifesto, ícones e worker ativo em {args.engine}", flush=True)
                 login(page, username, password)
+                assert {"httponly", "samesite=lax", "max-age=7776000"} <= server.remember_attributes
                 page.locator("#nav-toggle").tap()
                 install_simulation(page)
                 page.locator("#nav-overlay").tap(position={"x": page.viewport_size["width"] - 20, "y": 40})
                 number, variant = create_issued_quote(page)
-                check_connectivity_and_auth(page, context, server, variant, number)
+                check_connectivity_and_auth(page, context, server, variant, number, args.engine)
                 print("OK restrição do cache, modo offline, recuperação e autenticação persistente", flush=True)
                 check_update(page, context, server)
                 check_logout(page, context, number)
