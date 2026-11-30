@@ -43,8 +43,12 @@ GEOMETRY = """
     const viewport = window.visualViewport;
     const visible = node => {
         const styles = getComputedStyle(node);
-        return node.getClientRects().length && styles.visibility !== 'hidden'
-            && styles.display !== 'none' && !node.closest('[hidden]');
+        if (!node.getClientRects().length || styles.visibility === 'hidden'
+            || styles.display === 'none' || node.closest('[hidden]')) return false;
+        for (let details = node.closest('details:not([open])'); details; details = details.parentElement.closest('details:not([open])')) {
+            if (!details.querySelector(':scope > summary').contains(node)) return false;
+        }
+        return true;
     };
     const name = node => node.id || node.getAttribute('aria-label')
         || node.getAttribute('name') || node.textContent.trim().slice(0, 64) || node.tagName;
