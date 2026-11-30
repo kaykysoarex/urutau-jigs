@@ -3,6 +3,7 @@ package br.com.urutau.jigs.quotes;
 
 import static br.com.urutau.jigs.quotes.QuoteDtos.Status.*;
 
+import br.com.urutau.jigs.production.ManufacturingLock;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -20,14 +21,16 @@ class CommercialOrderService {
     private final CommercialEventRepository events;
     private final Clock clock;
     private final CustomerService customers;
+    private final ManufacturingLock manufacturing;
 
     CommercialOrderService(QuoteRepository quotes, CommercialOrderRepository orders,
-                           CommercialEventRepository events, Clock clock, CustomerService customers) {
+                           CommercialEventRepository events, Clock clock, CustomerService customers, ManufacturingLock manufacturing) {
         this.quotes = quotes;
         this.orders = orders;
         this.events = events;
         this.clock = clock;
         this.customers = customers;
+        this.manufacturing = manufacturing;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -68,6 +71,7 @@ class CommercialOrderService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     OrderDtos.Detail confirm(long quoteNumber, OrderDtos.Terms terms, String actor) {
+        manufacturing.acquire();
         var quote = locked(quoteNumber);
         var existing = orders.findByQuoteId(quoteNumber).orElse(null);
         if (quote.summary().status() == CANCELADO) throw conflict("Este registro já foi cancelado.");
@@ -84,6 +88,7 @@ class CommercialOrderService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     OrderDtos.Detail deliver(long quoteNumber, String actor) {
+        manufacturing.acquire();
         var quote = locked(quoteNumber);
         if (quote.summary().status() != CONFIRMADO) {
             throw conflict("Somente pedidos confirmados podem ser marcados como entregues.");
@@ -116,6 +121,7 @@ class CommercialOrderService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     OrderDtos.Detail cancel(long quoteNumber, OrderDtos.Cancellation request, String actor) {
+        manufacturing.acquire();
         var quote = locked(quoteNumber);
         var order = orders.findByQuoteId(quoteNumber).orElse(null);
         if (quote.summary().status() == CANCELADO) return detail(quote, order);

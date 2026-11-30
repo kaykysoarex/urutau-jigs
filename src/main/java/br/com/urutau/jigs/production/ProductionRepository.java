@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 class ProductionRepository {
+    static final String ACTIVE_ORDER = "q.status = 'CONFIRMADO' and o.delivered_at is null";
     // Both branches share this eligibility condition. Rank is assigned before any user filter.
     private static final String QUEUE = """
         with production_queue as (
@@ -29,9 +30,9 @@ class ProductionRepository {
                 end as deadline
             from commercial_order o
             join commercial_quote q on q.id = o.quote_id
-            where q.status = 'CONFIRMADO' and o.delivered_at is null
+            where %s
         )
-        """;
+        """.formatted(ACTIVE_ORDER);
 
     private static final String FILTER = """
         from production_queue p
