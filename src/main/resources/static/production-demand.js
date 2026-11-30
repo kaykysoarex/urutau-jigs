@@ -4,14 +4,17 @@ const demandUi = { latest: null, traceRequest: null, trace: null, page: 0, filte
 const demandBatchLabel = batch => batch.model + " · " + batch.combination.weight + " g · Cor " + batch.combination.color;
 const demandBatchKey = batch => [batch.combination.variantId, batch.combination.weight, batch.combination.color].join(":");
 
-function selectProductionView(consolidated) {
-  if (consolidated && !byId("production-fifo").hidden) leaveProduction();
+function selectProductionView(consolidated, history) {
+  if ((consolidated || history) && !byId("production-fifo").hidden) leaveProduction();
   if (!consolidated) leaveDemand();
-  byId("production-fifo").hidden = consolidated;
+  if (!history) manufacturingUi.historyRequest?.abort();
+  byId("production-fifo").hidden = consolidated || history;
   byId("production-demand").hidden = !consolidated;
-  byId("production-refresh").textContent = consolidated ? "Atualizar fabricação" : "Atualizar fila";
-  byId("production-fifo-link").setAttribute("aria-current", consolidated ? "false" : "page");
+  byId("manufacturing-history").hidden = !history;
+  byId("production-refresh").textContent = history ? "Atualizar histórico" : consolidated ? "Atualizar fabricação" : "Atualizar fila";
+  byId("production-fifo-link").setAttribute("aria-current", consolidated || history ? "false" : "page");
   byId("production-demand-link").setAttribute("aria-current", consolidated ? "page" : "false");
+  byId("manufacturing-history-link").setAttribute("aria-current", history ? "page" : "false");
   if (consolidated) void loadDemandModels();
 }
 
@@ -41,11 +44,18 @@ async function refreshDemand(page = 0, quiet = false) {
   byId("demand-models").setAttribute("aria-busy", "true");
   if (!quiet) formFeedback("demand-feedback", "Consultando fabricação…");
   try {
-    const result = await api("/api/production/consolidated?" + filters, { signal: controller.signal });
+    const [result, balances, output] = await Promise.all([
+      api("/api/production/consolidated?" + filters, { signal: controller.signal }),
+      api("/api/manufacturing/balances", { signal: controller.signal }).catch(() => []),
+      api("/api/manufacturing/productivity", { signal: controller.signal }).catch(() => null)
+    ]);
     if (demandUi.latest !== controller) return;
     if (page > 0 && page >= result.pages) return await refreshDemand(Math.max(0, result.pages - 1));
     demandUi.page = page;
     demandUi.filters = filters;
+    updateManufacturingBalances(balances);
+    if (output) showManufacturingTotals(output);
+    else byId("manufacturing-totals").textContent = "Indicadores de fabricação indisponíveis.";
     renderDemand(result);
     if (demandUi.trace) void loadDemandTrace(demandUi.trace.page);
   } catch (error) {
@@ -60,7 +70,7 @@ async function refreshDemand(page = 0, quiet = false) {
 }
 
 function demandUnavailable(message) {
-  for (const id of ["demand-metrics", "demand-models", "demand-scope", "demand-checked"]) byId(id).replaceChildren();
+  for (const id of ["demand-metrics", "demand-models", "demand-scope", "demand-checked", "manufacturing-totals"]) byId(id).replaceChildren();
   byId("demand-pages").hidden = true;
   formFeedback("demand-feedback", "Não foi possível atualizar a fabricação. " + message);
   if (demandUi.trace) {
@@ -117,6 +127,7 @@ function demandModel(model, expanded) {
       batches.append(element("li", "demand-weight", grams + " g · " + unitLabel(subtotal.units)));
     }
     const row = element("li");
+    row.className = "manufacturing-batch";
     const label = "Cor " + batch.combination.color;
     const fullLabel = batch.combination.weight + " g · " + label;
     const heading = element("div");
@@ -127,7 +138,9 @@ function demandModel(model, expanded) {
     button.dataset.batch = demandBatchKey(batch);
     button.setAttribute("aria-label", "Ver pedidos de " + model.name + " · " + fullLabel);
     button.addEventListener("click", () => openDemandTrace(batch));
-    row.append(heading, button);
+    const { detail, actions } = manufacturingBatch(batch);
+    actions.append(button);
+    row.append(heading, detail, actions);
     batches.append(row);
   }
   card.append(title);

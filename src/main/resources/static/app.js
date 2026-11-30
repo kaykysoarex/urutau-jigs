@@ -9,6 +9,7 @@ const routes = {
   pedidos: { page: "orders", title: "Pedidos", group: "Comercial" },
   producao: { page: "production", title: "Produção", group: "Operacional" },
   "fabricacao-consolidada": { page: "production", title: "Fabricação consolidada", group: "Operacional", consolidated: true },
+  "historico-fabricacao": { page: "production", title: "Histórico de fabricação", group: "Operacional", manufacturingHistory: true },
   "meus-orcamentos": { page: "history", title: "Histórico de orçamentos", group: "Comercial" },
   catalogo: { page: "catalog", title: "Catálogo de iscas", group: "Administração" },
   precos: { page: "prices", title: "Tabela de preços", group: "Administração" },
@@ -399,8 +400,8 @@ async function navigate() {
     void loadOrders(0);
   }
   if (route.page === "production") {
-    selectProductionView(route.consolidated === true);
-    if (!route.consolidated && params.has("prazo")) {
+    selectProductionView(route.consolidated === true, route.manufacturingHistory === true);
+    if (!route.consolidated && !route.manufacturingHistory && params.has("prazo")) {
       const deadline = byId("production-deadline");
       deadline.value = Object.hasOwn(productionDeadline, params.get("prazo")) ? params.get("prazo") : "";
       byId("production-search").value = "";

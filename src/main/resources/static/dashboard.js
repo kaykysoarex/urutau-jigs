@@ -117,6 +117,7 @@ function refreshDashboard() {
 }
 
 function refreshDashboardCurrent() {
+  if (dashboard.tab === "production") void loadManufacturingProductivity();
   dashboard.alerts = { deadlines: null, admin: null };
   showAttentionPreview();
   void dashboardRequest("operations", "dashboard-operations", {}, showDashboardOperations, {
@@ -454,6 +455,7 @@ function selectDashboardTab(tab, focus = false) {
     if (selected && focus) control.focus();
   }
   byId("dashboard-filters").hidden = tab === "production";
+  if (tab === "production") void loadManufacturingProductivity();
   if (tab === "analysis") {
     if (dashboard.rankingDirty) switchDashboardRanking();
     if (byId("dashboard-events-details").open && !dashboard.requests.has("events")) loadDashboardEvents();

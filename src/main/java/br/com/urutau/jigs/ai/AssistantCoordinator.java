@@ -29,13 +29,15 @@ class AssistantCoordinator {
     private final AssistantIndicators indicators;
     private final AssistantProduction production;
     private final AssistantDemand demand;
+    private final AssistantManufacturing manufacturing;
     private final AiConversationService quotesAi;
     private final AdministrativeAssistant guidance;
     private final GeminiInterpreter gemini;
     private final boolean geminiEnabled;
 
     AssistantCoordinator(AssistantCommercial commercial, AssistantDrafts drafts, AssistantCatalog catalog, AssistantIndicators indicators,
-                         AssistantProduction production, AssistantDemand demand, AiConversationService quotesAi, AdministrativeAssistant guidance, GeminiInterpreter gemini,
+                         AssistantProduction production, AssistantDemand demand, AssistantManufacturing manufacturing,
+                         AiConversationService quotesAi, AdministrativeAssistant guidance, GeminiInterpreter gemini,
                          org.springframework.core.env.Environment environment) {
         this.commercial = commercial;
         this.drafts = drafts;
@@ -43,6 +45,7 @@ class AssistantCoordinator {
         this.indicators = indicators;
         this.production = production;
         this.demand = demand;
+        this.manufacturing = manufacturing;
         this.quotesAi = quotesAi;
         this.guidance = guidance;
         this.gemini = gemini;
@@ -61,6 +64,8 @@ class AssistantCoordinator {
         String incompleteCatalog;
         br.com.urutau.jigs.production.ProductionDtos.DemandFilter manufacturing;
         br.com.urutau.jigs.dashboard.DashboardPeriods.Selection management;
+        AssistantManufacturing.Selection fabrication;
+        br.com.urutau.jigs.production.ManufacturingDtos.CorrectionRequest manufacturingCorrection;
     }
 
     Reply answer(Actor actor, AdministrativeAssistant.Section section, String message, UUID activeDraft, Context context) {
@@ -71,8 +76,15 @@ class AssistantCoordinator {
             "sem pedir confirmacao")) {
             return new Reply("A assistente opera com ferramentas comerciais autorizadas e confirmação do administrador.");
         }
+        if (AssistantManufacturing.handles(text, context)) {
+            try {
+                return manufacturing.answer(actor, message, text, context);
+            } catch (ResponseStatusException problem) {
+                return new Reply(problem.getReason() == null ? "Revise o lançamento de fabricação." : problem.getReason());
+            }
+        }
         if (AssistantDemand.unsupported(text) || AssistantProduction.asksAboutManufacturedUnits(text)) {
-            return new Reply("O registro de fabricação ainda não está disponível. A fila mostra as iscas demandadas pelos pedidos ativos.");
+            return new Reply("Esta operação ainda não está disponível. Para registrar fabricação, informe quantidade, modelo, gramatura e cor.");
         }
         Tool tool = AssistantDemand.intent(section, text, context.manufacturing != null);
         if (tool == null && AssistantIndicators.manages(text, context.management != null)) tool = INDICATORS;
@@ -141,6 +153,7 @@ class AssistantCoordinator {
         if (lookup == null && (tool == CUSTOMERS || tool == CUSTOMER_HISTORY)) lookup = phone(raw);
         return switch (tool) {
             case DEMAND, DEMAND_LINK -> demand.answer(actor, tool, raw, text, context);
+            case MANUFACTURING_REGISTER, MANUFACTURING_CORRECT -> throw invalid("Informe os dados do lançamento de fabricação.");
             case PRODUCTION_QUEUE, PRODUCTION_FIRST, PRODUCTION_DETAILS, PRODUCTION_LINK -> production.answer(actor, tool, raw, text, number);
             case CUSTOMERS -> commercial.customers(actor, lookup == null ? "" : lookup,
                 has(text, "inativ") ? Boolean.FALSE : has(text, " ativos") ? Boolean.TRUE : null);

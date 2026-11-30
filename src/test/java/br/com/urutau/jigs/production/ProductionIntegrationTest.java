@@ -202,7 +202,7 @@ class ProductionIntegrationTest {
         assertThat(message(session, "Mostre o pedido de produção do cliente Cliente de Paginação.").path("text").asString())
             .contains("mais de um pedido");
         var unavailable = message(independentQuestions, "Registre a fabricação de 10 unidades.");
-        assertThat(unavailable.path("text").asString()).contains("ainda não está disponível");
+        assertThat(unavailable.path("text").asString()).contains("modelo", "gramatura", "cor");
         assertThat(unavailable.path("proposal").isNull()).isTrue();
 
         write(post("/api/orders/" + earlier + "/cancel"), Map.of("reason", "Cancelamento fictício de produção"))

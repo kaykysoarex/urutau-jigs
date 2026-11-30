@@ -843,3 +843,28 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--brand); 
   .client-fields, .item-variant-fields { grid-template-columns: minmax(0, 1fr); }
   .chat-actions { align-items: stretch; flex-direction: column; }
 }
+
+/* Fabricação efetiva */
+.manufacturing-fields { display: flex; flex-wrap: wrap; align-items: end; gap: .45rem; }
+.manufacturing-fields .field { flex: 1 1 min(100%, 8rem); min-width: 0; }
+.manufacturing-fields :is(input, select), .manufacturing-form :is(input, textarea) { min-height: 44px; width: 100%; min-width: 0; }
+.manufacturing-actions { display: flex; flex-wrap: wrap; gap: .36rem; }
+.manufacturing-actions .button, .manufacturing-history-list .button { min-height: 44px; min-width: 44px; overflow-wrap: anywhere; white-space: normal; }
+.manufacturing-form { display: grid; gap: .6rem; padding-block: .5rem; }
+#manufacturing-dialog { overflow-wrap: anywhere; }
+#manufacturing-lot-events:empty, #manufacturing-review:empty, #manufacturing-totals:empty { display: none; }
+.manufacturing-history-list { margin-top: .7rem; overflow-wrap: anywhere; }
+.manufacturing-history-list .panel { display: grid; gap: .34rem; }
+.manufacturing-history-list .button { justify-self: start; }
+#manufacturing-history-scope { margin-block: .55rem; }
+.demand-batches > li.manufacturing-batch { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; align-items: start; }
+.demand-batches > li > .manufacturing-actions { display: flex; gap: .36rem; }
+.manufacturing-balance dl, .manufacturing-totals dl { margin: .15rem 0; }
+.manufacturing-balance dd, .manufacturing-totals dd { color: #166534; }
+.manufacturing-warning { color: #991b1b; font-size: .83rem; overflow-wrap: anywhere; }
+.manufacturing-totals { margin: .65rem 0; padding: .65rem; border: 1px solid var(--line); border-radius: .65rem; background: #fff; }
+.manufacturing-totals h3 { font-size: 1rem; }
+.manufacturing-productivity { list-style: none; display: grid; gap: .4rem; margin: .55rem 0; padding: 0; }
+.manufacturing-productivity li { display: grid; gap: .18rem; font-size: .85rem; overflow-wrap: anywhere; }
+.manufacturing-productivity progress { width: 100%; height: .55rem; accent-color: #166534; }
+#production-demand { padding-bottom: calc(3rem + var(--safe-bottom)); }

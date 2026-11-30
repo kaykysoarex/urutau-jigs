@@ -16,6 +16,7 @@
   <script src="/orders.js" defer></script>
   <script src="/production.js" defer></script>
   <script src="/production-demand.js" defer></script>
+  <script src="/manufacturing.js" defer></script>
   <script src="/customers.js" defer></script>
   <script src="/assistant.js" defer></script>
   <script src="/dashboard.js" defer></script>
@@ -163,6 +164,17 @@
             <div><h2 id="dashboard-production-title">Produção agora</h2><p class="dashboard-note">Todos os pedidos na fila ativa, com os prazos atuais.</p></div>
             <div id="dashboard-operations" aria-live="polite"></div>
             <div class="dashboard-links"><a class="button primary" href="#producao">Fila FIFO</a><a class="button secondary" href="#fabricacao-consolidada">Fabricação consolidada</a></div>
+          </section>
+          <section class="panel dashboard-card" aria-labelledby="productivity-title">
+            <h2 id="productivity-title">Produtividade registrada</h2>
+            <form id="productivity-filters" class="manufacturing-fields">
+              <label class="field"><span>Período operacional</span><select name="period"><option value="MES">Este mês</option><option value="SEMANA">Esta semana</option><option value="HOJE">Hoje</option><option value="ONTEM">Ontem</option><option value="PERSONALIZADO">Personalizado</option></select></label>
+              <label class="field manufacturing-custom" hidden><span>De</span><input type="date" name="from"></label>
+              <label class="field manufacturing-custom" hidden><span>Até</span><input type="date" name="through"></label>
+              <button class="button secondary" type="submit">Aplicar período</button>
+            </form>
+            <div id="productivity-content" aria-live="polite"></div>
+            <div class="dashboard-links"><a class="button secondary" href="#historico-fabricacao">Histórico de fabricação</a></div>
           </section>
         </div>
 
@@ -406,6 +418,7 @@
         <nav class="production-views" aria-label="Visualização da produção">
           <a class="button secondary" id="production-fifo-link" href="#producao">Fila FIFO</a>
           <a class="button secondary" id="production-demand-link" href="#fabricacao-consolidada">Fabricação consolidada</a>
+          <a class="button secondary" id="manufacturing-history-link" href="#historico-fabricacao">Histórico de fabricação</a>
         </nav>
         <div id="production-fifo">
         <dl id="production-metrics" class="production-metrics" aria-label="Indicadores de produção">
@@ -445,9 +458,28 @@
           <p id="demand-feedback" class="order-feedback" role="status" hidden></p>
           <p id="demand-scope" class="order-meta"></p>
           <dl id="demand-metrics" class="production-metrics" aria-label="Indicadores da fabricação"></dl>
+          <div id="manufacturing-totals" class="manufacturing-totals" aria-live="polite"></div>
           <div id="demand-models" class="demand-models"></div>
           <div id="demand-pages" class="pagination" hidden></div>
           <p id="demand-checked" class="order-meta"></p>
+        </div>
+        <div id="manufacturing-history" hidden>
+          <form id="manufacturing-history-filters" class="panel panel-body manufacturing-fields" aria-label="Filtros do histórico">
+            <label class="field"><span>Período</span><select name="period"><option value="MES">Este mês</option><option value="HOJE">Hoje</option><option value="ONTEM">Ontem</option><option value="SEMANA">Esta semana</option><option value="PERSONALIZADO">Personalizado</option></select></label>
+            <label class="field manufacturing-custom" hidden><span>De</span><input type="date" name="from"></label>
+            <label class="field manufacturing-custom" hidden><span>Até</span><input type="date" name="through"></label>
+            <label class="field"><span>Modelo</span><select name="model" id="manufacturing-model"><option value="">Todos</option></select></label>
+            <label class="field"><span>Gramatura</span><input name="weight" type="number" min="1" step="1" inputmode="numeric"></label>
+            <label class="field"><span>Cor</span><input name="color" maxlength="16"></label>
+            <label class="field"><span>Administrador</span><input name="actor" maxlength="120"></label>
+            <label class="field"><span>Origem</span><select name="origin"><option value="">Todas</option><option value="MANUAL">Manual</option><option value="URUTAU_AI">URUTAU AI</option></select></label>
+            <input type="hidden" name="variant">
+            <button class="button secondary" type="submit">Aplicar filtros</button>
+            <button class="button secondary" type="button" id="manufacturing-clear">Limpar filtros</button>
+          </form>
+          <p id="manufacturing-history-scope" class="order-meta" hidden></p>
+          <div id="manufacturing-history-list" aria-live="polite"></div>
+          <div id="manufacturing-history-pages" class="pagination" hidden></div>
         </div>
       </section>
 
@@ -646,6 +678,28 @@
       <button id="demand-close" class="button secondary" type="button">Fechar</button>
     </div>
     <div id="demand-orders" class="dialog-body" aria-live="polite"></div>
+  </dialog>
+  <dialog id="manufacturing-dialog" class="catalog-dialog production-dialog" aria-labelledby="manufacturing-dialog-title">
+    <div class="dialog-heading"><h2 id="manufacturing-dialog-title" tabindex="-1" autofocus>Registrar fabricação</h2>
+      <button id="manufacturing-close" class="button secondary" type="button">Fechar</button></div>
+    <div class="dialog-body">
+      <p id="manufacturing-combination" class="order-meta"></p>
+      <div id="manufacturing-lot-events"></div>
+      <form id="manufacturing-form" class="manufacturing-form">
+        <label class="field"><span id="manufacturing-quantity-label">Quantidade neste lote</span><input id="manufacturing-quantity" type="number" inputmode="numeric" min="1" max="1000000" step="1" required></label>
+        <div id="manufacturing-quick" class="manufacturing-actions" aria-label="Atalhos de quantidade">
+          <button type="button" class="button secondary" data-units="5">5</button><button type="button" class="button secondary" data-units="10">10</button><button type="button" class="button secondary" data-units="20">20</button><button type="button" class="button secondary" data-units="50">50</button>
+        </div>
+        <label class="field"><span id="manufacturing-observation-label">Observação opcional</span><textarea id="manufacturing-observation" maxlength="500" rows="2"></textarea></label>
+        <div id="manufacturing-review" aria-live="polite"></div>
+        <p id="manufacturing-feedback" class="order-meta" role="status" hidden></p>
+        <div class="manufacturing-actions">
+          <button id="manufacturing-confirm" class="button primary" type="submit" disabled>Confirmar</button>
+          <button id="manufacturing-check" class="button secondary" type="button" hidden>Consultar tentativa</button>
+          <button id="manufacturing-cancel" class="button secondary" type="button">Cancelar</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <dialog id="production-dialog" class="catalog-dialog production-dialog" aria-labelledby="production-dialog-title">
