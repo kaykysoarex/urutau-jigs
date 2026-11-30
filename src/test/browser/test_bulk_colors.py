@@ -305,12 +305,15 @@ def mobile_selection(page):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path, help="Caminho do JAR executável gerado pelo Maven")
+    parser.add_argument("--engine", choices=("chromium", "webkit"), default="chromium")
     parser.add_argument("--channel", choices=["chrome", "msedge"], help="Use um navegador já instalado")
     args = parser.parse_args()
+    if args.channel and args.engine != "chromium":
+        parser.error("--channel exige Chromium")
     jar = args.jar.resolve(strict=True)
 
     with isolated_application(jar) as (url, username, password), sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=args.channel)
+        browser = getattr(playwright, args.engine).launch(channel=args.channel)
         for scenario, label, options in [
             (urunaja_selection, "Urunaja, quantidades, edição, soma e classificação", {"viewport": {"width": 1440, "height": 900}}),
             (spinner_selection, "Spinner, catálogo ativo, validação, atomicidade e PDF", {"viewport": {"width": 1440, "height": 900}}),

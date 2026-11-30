@@ -324,11 +324,15 @@ def assert_security(request, base_url, number, authenticated_page):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path, help="Caminho do JAR executável gerado pelo Maven")
+    parser.add_argument("--engine", choices=("chromium", "webkit"), default="chromium")
     parser.add_argument("--channel", choices=["chrome", "msedge"], help="Use um navegador já instalado")
     args = parser.parse_args()
+    if args.channel and args.engine != "chromium":
+        parser.error("--channel exige Chromium")
     with isolated_application(args.jar.resolve(strict=True)) as (url, username, password), sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=args.channel)
-        mobile = browser.new_context(base_url=url, viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True)
+        browser = getattr(playwright, args.engine).launch(channel=args.channel)
+        mobile = browser.new_context(base_url=url, viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True,
+                                     service_workers="block")
         try:
             browser_fixture(mobile, url, "native")
             page = mobile.new_page()
@@ -340,7 +344,8 @@ def main():
         finally:
             mobile.close()
 
-        desktop = browser.new_context(base_url=url, viewport={"width": 1440, "height": 900}, accept_downloads=True)
+        desktop = browser.new_context(base_url=url, viewport={"width": 1440, "height": 900}, accept_downloads=True,
+                                      service_workers="block")
         try:
             browser_fixture(desktop, url, "unsupported")
             page = desktop.new_page()
