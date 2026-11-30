@@ -397,7 +397,7 @@ function positionAssistant() {
     const button = byId("assistant-launch");
     if (button.hidden || byId("assistant-panel").open) return;
     button.style.setProperty("--assistant-offset", "0px");
-    if (innerWidth >= 960) return;
+    if (state.route?.page === "overview" || innerWidth >= 960) return;
     const box = button.getBoundingClientRect();
     if (!box.width) return;
     const xValues = [box.left + 4, box.left + box.width / 2, box.right - 4];

@@ -80,11 +80,29 @@
       </div>
       <section id="page-overview" data-view="overview" aria-labelledby="overview-title" hidden>
         <header class="dashboard-heading">
-          <div><h1 id="overview-title">Visão geral</h1><p id="dashboard-period-label">Indicadores comerciais e operação atual</p></div>
-          <button id="dashboard-refresh" class="button secondary" type="button">Atualizar painel</button>
+          <div><h1 id="overview-title">Visão geral</h1><p>Acompanhe vendas e produção.</p></div>
+          <button id="dashboard-refresh" class="icon-button dashboard-refresh" type="button" aria-label="Atualizar painel" title="Atualizar painel"><svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"/></svg></button>
         </header>
-        <form id="dashboard-filters" class="panel dashboard-filters" aria-label="Período comercial">
-          <label class="field"><span>Período comercial</span><select id="dashboard-preset">
+
+        <div class="dashboard-tabs" role="tablist" aria-label="Visualizações da Visão geral">
+          <button type="button" id="dashboard-tab-commercial" role="tab" aria-selected="true" aria-controls="dashboard-view-commercial">Comercial</button>
+          <button type="button" id="dashboard-tab-production" role="tab" aria-selected="false" aria-controls="dashboard-view-production" tabindex="-1">Produção</button>
+          <button type="button" id="dashboard-tab-analysis" role="tab" aria-selected="false" aria-controls="dashboard-view-analysis" tabindex="-1">Análises</button>
+        </div>
+
+        <details class="dashboard-attention" id="dashboard-attention-details">
+          <summary>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#clock"/></svg>
+            <span class="dashboard-attention-copy"><strong>Precisa da sua atenção</strong><small id="dashboard-attention-preview" role="status">Consultando avisos…</small></span>
+            <svg class="icon dashboard-chevron" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg>
+          </summary>
+          <div id="dashboard-operational-alerts"></div>
+          <div id="dashboard-attention"></div>
+        </details>
+
+        <form id="dashboard-filters" class="dashboard-filters" aria-label="Período comercial">
+          <div class="dashboard-period"><span id="dashboard-period-title">Período comercial</span><p id="dashboard-period-label" role="status">Mês atual · horário de Brasília</p></div>
+          <label class="field dashboard-period-select"><span class="sr-only">Selecionar período comercial</span><select id="dashboard-preset">
             <option value="MES">Este mês</option><option value="HOJE">Hoje</option><option value="ONTEM">Ontem</option>
             <option value="SEMANA">Esta semana</option><option value="MES_ANTERIOR">Mês anterior</option>
             <option value="DIAS_30">Últimos 30 dias</option><option value="DIAS_90">Últimos 90 dias</option>
@@ -98,100 +116,91 @@
           <p id="dashboard-filter-error" class="form-error" role="status" hidden></p>
         </form>
 
-        <section class="dashboard-section" aria-labelledby="dashboard-commercial-title">
-          <h2 id="dashboard-commercial-title">Desempenho comercial</h2>
-          <div id="dashboard-commercial" aria-live="polite"></div>
-        </section>
-
-        <div class="dashboard-grid dashboard-charts">
-          <section class="panel dashboard-card" aria-labelledby="dashboard-evolution-title">
-            <h2 id="dashboard-evolution-title">Evolução comercial</h2>
-            <div class="dashboard-controls">
-              <label class="field"><span>Indicador</span><select id="dashboard-series-metric">
-                <option value="amount">Valor (R$)</option><option value="orders">Pedidos</option><option value="units">Iscas</option>
-              </select></label>
-              <label class="field"><span>Agrupamento</span><select id="dashboard-granularity">
-                <option value="AUTO">Automático</option><option value="DIA">Diário</option>
-                <option value="SEMANA">Semanal</option><option value="MES">Mensal</option>
-              </select></label>
-            </div>
-            <div id="dashboard-evolution"></div>
+        <div id="dashboard-view-commercial" class="dashboard-view" role="tabpanel" aria-labelledby="dashboard-tab-commercial" tabindex="0">
+          <section aria-label="Desempenho comercial">
+            <div id="dashboard-commercial" aria-live="polite"></div>
           </section>
-          <section class="panel dashboard-card overview-status" aria-labelledby="overview-status-title">
-            <h2 id="overview-status-title">Status comerciais</h2>
-            <p class="dashboard-note">Estado atual dos orçamentos emitidos no período. Cada orçamento conta uma vez.</p>
-            <div id="dashboard-status"></div>
-          </section>
+          <div class="dashboard-grid dashboard-charts">
+            <section class="panel dashboard-card" aria-labelledby="dashboard-evolution-title">
+              <h2 id="dashboard-evolution-title">Evolução comercial</h2>
+              <div class="dashboard-controls">
+                <label class="field"><span>Indicador</span><select id="dashboard-series-metric">
+                  <option value="amount">Valor (R$)</option><option value="orders">Pedidos</option><option value="units">Iscas</option>
+                </select></label>
+                <label class="field"><span>Agrupamento</span><select id="dashboard-granularity">
+                  <option value="AUTO">Automático</option><option value="DIA">Diário</option><option value="SEMANA">Semanal</option><option value="MES">Mensal</option>
+                </select></label>
+              </div>
+              <div id="dashboard-evolution"></div>
+            </section>
+            <section class="panel dashboard-card overview-status" aria-labelledby="overview-status-title">
+              <h2 id="overview-status-title">Situação dos pedidos</h2>
+              <p class="dashboard-note">Estado dos orçamentos emitidos no período.</p>
+              <div id="dashboard-status"></div>
+            </section>
+          </div>
+          <div class="dashboard-grid">
+            <section class="panel dashboard-card" aria-labelledby="dashboard-conversion-title">
+              <h2 id="dashboard-conversion-title">Conversão de orçamentos</h2>
+              <div id="dashboard-conversion"></div>
+            </section>
+            <details class="panel dashboard-disclosure">
+              <summary>Atalhos rápidos<svg class="icon dashboard-chevron" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg></summary>
+              <div class="dashboard-links dashboard-shortcuts">
+                <a class="button secondary" href="#novo-orcamento">Novo orçamento manual</a>
+                <a class="button secondary" href="#novo-orcamento-ia">Novo orçamento com IA</a>
+                <a class="button secondary" href="#pedidos">Consultar pedidos</a>
+                <a class="button secondary" href="#producao">Consultar produção</a>
+                <a class="button secondary" href="#clientes?abrir=novo">Cadastrar cliente</a>
+                <a class="button secondary" href="#catalogo?abrir=novo">Cadastrar modelo de isca</a>
+              </div>
+            </details>
+          </div>
         </div>
 
-        <div class="dashboard-grid">
+        <div id="dashboard-view-production" class="dashboard-view" role="tabpanel" aria-labelledby="dashboard-tab-production" tabindex="0" hidden>
           <section class="panel dashboard-card" aria-labelledby="dashboard-production-title">
-            <div class="dashboard-card-heading"><h2 id="dashboard-production-title">Central de produção</h2><span class="dashboard-tag">Fila atual</span></div>
-            <p class="dashboard-note">Considera todos os pedidos em produção.</p>
+            <div><h2 id="dashboard-production-title">Produção agora</h2><p class="dashboard-note">Todos os pedidos na fila ativa, com os prazos atuais.</p></div>
             <div id="dashboard-operations" aria-live="polite"></div>
-            <div class="dashboard-links"><a class="button secondary" href="#producao">Fila FIFO</a><a class="button secondary" href="#fabricacao-consolidada">Fabricação consolidada</a></div>
-          </section>
-          <section class="panel dashboard-card" aria-labelledby="dashboard-attention-title">
-            <h2 id="dashboard-attention-title">Precisa da sua atenção</h2>
-            <p class="dashboard-note">Situação atual</p>
-            <div id="dashboard-operational-alerts"></div>
-            <div id="dashboard-attention" aria-live="polite"></div>
+            <div class="dashboard-links"><a class="button primary" href="#producao">Fila FIFO</a><a class="button secondary" href="#fabricacao-consolidada">Fabricação consolidada</a></div>
           </section>
         </div>
 
-        <div class="dashboard-grid">
-          <section class="panel dashboard-card" aria-labelledby="dashboard-conversion-title">
-            <h2 id="dashboard-conversion-title">Conversão de orçamentos</h2>
-            <div id="dashboard-conversion"></div>
-          </section>
-          <section class="panel dashboard-card" aria-labelledby="dashboard-tier-title">
-            <h2 id="dashboard-tier-title">Distribuição por tabela comercial</h2>
-            <div id="dashboard-tiers"></div>
-          </section>
-        </div>
-
-        <div class="dashboard-grid">
-          <section class="panel dashboard-card" aria-labelledby="dashboard-products-title">
-            <h2 id="dashboard-products-title">Produtos mais vendidos</h2>
-            <div class="dashboard-controls">
-              <label class="field"><span>Agrupar por</span><select id="dashboard-product-dimension"><option value="MODELO">Modelo</option><option value="GRAMATURA">Gramatura</option><option value="COR">Cor</option><option value="COMBINACAO">Combinação</option></select></label>
-              <label class="field"><span>Ordenar por</span><select id="dashboard-product-sort"><option value="ISCAS">Quantidade</option><option value="VALOR">Valor</option></select></label>
-            </div>
-            <div id="dashboard-products"></div>
-          </section>
-          <section class="panel dashboard-card" aria-labelledby="dashboard-customers-title">
-            <h2 id="dashboard-customers-title">Clientes com maior movimentação</h2>
-            <div class="dashboard-controls">
-              <label class="field"><span>Ordenar clientes por</span><select id="dashboard-customer-sort"><option value="VALOR">Valor</option><option value="PEDIDOS">Pedidos</option><option value="ISCAS">Iscas</option></select></label>
-            </div>
-            <div id="dashboard-customers"></div>
-          </section>
-        </div>
-
-        <div class="dashboard-grid">
-          <section class="panel dashboard-card" aria-labelledby="dashboard-intelligence-title">
-            <div class="section-heading"><span class="section-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#sparkles"/></svg></span><h2 id="dashboard-intelligence-title">Resumo inteligente</h2></div>
-            <p class="dashboard-note">Analise o período selecionado e veja as prioridades da operação atual.</p>
-            <button id="dashboard-summary-button" class="button primary" type="button">Gerar análise gerencial</button>
+        <div id="dashboard-view-analysis" class="dashboard-view" role="tabpanel" aria-labelledby="dashboard-tab-analysis" tabindex="0" hidden>
+          <section class="panel dashboard-card dashboard-insight-card" aria-labelledby="dashboard-intelligence-title">
+            <div class="dashboard-insight-heading"><svg class="icon" aria-hidden="true"><use href="/icons.svg#sparkles"/></svg><h2 id="dashboard-intelligence-title">Resumo inteligente</h2></div>
+            <button id="dashboard-summary-button" class="button secondary" type="button">Gerar análise gerencial</button>
             <div id="dashboard-summary" aria-live="polite"></div>
           </section>
-          <section class="panel dashboard-card" aria-labelledby="dashboard-events-title">
-            <h2 id="dashboard-events-title">Atividades recentes</h2>
-            <div id="dashboard-events"></div>
-          </section>
-        </div>
-
-        <section class="panel dashboard-card" aria-labelledby="dashboard-shortcuts-title">
-          <h2 id="dashboard-shortcuts-title">Atalhos rápidos</h2>
-          <div class="dashboard-links dashboard-shortcuts">
-            <a class="button secondary" href="#novo-orcamento">Novo orçamento manual</a>
-            <a class="button secondary" href="#novo-orcamento-ia">Novo orçamento com IA</a>
-            <a class="button secondary" href="#pedidos">Consultar pedidos</a>
-            <a class="button secondary" href="#producao">Consultar produção</a>
-            <a class="button secondary" href="#clientes?abrir=novo">Cadastrar cliente</a>
-            <a class="button secondary" href="#catalogo?abrir=novo">Cadastrar modelo de isca</a>
+          <div class="dashboard-grid dashboard-analysis">
+            <section class="panel dashboard-card" aria-labelledby="dashboard-rankings-title">
+              <h2 id="dashboard-rankings-title">Rankings</h2>
+              <div class="dashboard-controls">
+                <label class="field"><span>Classificar por</span><select id="dashboard-ranking-category">
+                  <option value="MODELO">Modelos</option><option value="GRAMATURA">Gramaturas</option><option value="COR">Cores</option><option value="COMBINACAO">Combinações</option><option value="CLIENTES">Clientes</option>
+                </select></label>
+                <label class="field" id="dashboard-product-options"><span>Ordenar por</span><select id="dashboard-product-sort"><option value="ISCAS">Iscas</option><option value="VALOR">Valor</option></select></label>
+                <label class="field" id="dashboard-customer-options" hidden><span>Ordenar por</span><select id="dashboard-customer-sort"><option value="VALOR">Valor</option><option value="PEDIDOS">Pedidos</option><option value="ISCAS">Iscas</option></select></label>
+              </div>
+              <div id="dashboard-products"></div>
+              <div id="dashboard-customers" hidden></div>
+            </section>
+            <div class="dashboard-view">
+              <section class="panel dashboard-card" aria-labelledby="dashboard-clients-title">
+                <h2 id="dashboard-clients-title">Clientes no período</h2>
+                <div id="dashboard-client-metrics"></div>
+              </section>
+              <details class="panel dashboard-disclosure">
+                <summary>Tabelas comerciais<svg class="icon dashboard-chevron" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg></summary>
+                <div class="dashboard-disclosure-body" id="dashboard-tiers"></div>
+              </details>
+              <details class="panel dashboard-disclosure" id="dashboard-events-details">
+                <summary>Atividades recentes<svg class="icon dashboard-chevron" aria-hidden="true"><use href="/icons.svg#chevron-right"/></svg></summary>
+                <div class="dashboard-disclosure-body" id="dashboard-events"></div>
+              </details>
+            </div>
           </div>
-        </section>
+        </div>
       </section>
 
       <section id="page-manual" data-view="manual" aria-labelledby="manual-title">

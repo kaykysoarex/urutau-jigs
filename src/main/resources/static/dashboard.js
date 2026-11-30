@@ -1,7 +1,8 @@
 "use strict";
 
 const dashboard = {
-  period: { preset: "MES" }, requests: new Map(), series: null, index: 0, timer: null
+  period: { preset: "MES" }, tab: "commercial", requests: new Map(), series: null, index: 0, timer: null,
+  rankingDirty: true, alerts: { deadlines: null, admin: null }
 };
 const dashboardKpis = [
   ["amount", "Valor confirmado", "receipt", "pedidos"],
@@ -13,12 +14,28 @@ const dashboardKpis = [
   ["returningCustomers", "Clientes recorrentes", "user", "clientes"],
   ["conversion", "Taxa de conversão", "check"]
 ];
-const dashboardStatuses = ["PENDENTE", "EM_PRODUCAO", "ENTREGUE", "CANCELADO"];
+const dashboardViews = ["commercial", "production", "analysis"];
+const dashboardHeadlineKpis = dashboardKpis.slice(1, 5);
 const dashboardMoneyKeys = ["amount", "ticket"];
 const dashboardPercent = value => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value) + "%";
 const dashboardFormat = (value, key) => value == null ? "—" : dashboardMoneyKeys.includes(key)
   ? moneyFormat.format(value) : key === "conversion" ? dashboardPercent(value) : numberFormat.format(value);
 const dashboardPeriodText = period => orderCalendar(period.from) + " a " + orderCalendar(period.through);
+
+function dashboardAmount(host, formatted) {
+  const match = formatted.match(/^(R\$\s+)(.+)$/u);
+  host.classList.toggle("dashboard-money", Boolean(match));
+  if (!match) {
+    host.textContent = formatted;
+    return;
+  }
+  const digits = element("span", "dashboard-money-digits");
+  for (const group of match[2].split(".")) {
+    if (digits.hasChildNodes()) digits.append(".", document.createElement("wbr"));
+    digits.append(group);
+  }
+  host.replaceChildren(element("span", "", match[1]), digits);
+}
 
 function dashboardDescription(text, tone = "") {
   const result = element("p", "dashboard-message" + (tone ? " " + tone : ""), text);
@@ -58,16 +75,12 @@ async function dashboardRequest(name, target, params, render, extra = {}) {
 }
 
 function dashboardLoadingCommercial() {
-  const skeleton = element("div", "dashboard-kpis");
-  for (const [, label, symbol] of dashboardKpis) {
-    const card = element("div", "panel dashboard-kpi");
-    card.append(icon(symbol), element("p", "", label), element("strong", "", "—"));
-    skeleton.append(card);
-  }
-  byId("dashboard-commercial").replaceChildren(skeleton);
+  byId("dashboard-commercial").replaceChildren(dashboardValue("—", null),
+    dashboardMetricGrid(dashboardHeadlineKpis, {}));
   dashboardReport("dashboard-status", "Carregando estados…");
   dashboardReport("dashboard-conversion", "Carregando conversão…");
   dashboardReport("dashboard-tiers", "Carregando tabelas…");
+  dashboardReport("dashboard-client-metrics", "Carregando clientes…");
 }
 
 function cancelDashboardSummary() {
@@ -87,12 +100,12 @@ function refreshDashboardPeriod() {
     loading: true,
     error: description => {
       byId("dashboard-period-label").textContent = "Período comercial indisponível";
-      for (const suffix of ["status", "conversion", "tiers"]) dashboardReport("dashboard-" + suffix, description, "form-error");
+      for (const suffix of ["status", "conversion", "tiers", "client-metrics"]) dashboardReport("dashboard-" + suffix, description, "form-error");
     }
   });
   loadDashboardEvolution();
-  loadDashboardRanking("products", 0);
-  loadDashboardRanking("customers", 0);
+  dashboard.rankingDirty = true;
+  if (dashboard.tab === "analysis") switchDashboardRanking();
 }
 
 function refreshDashboard() {
@@ -104,12 +117,19 @@ function refreshDashboard() {
 }
 
 function refreshDashboardCurrent() {
+  dashboard.alerts = { deadlines: null, admin: null };
+  showAttentionPreview();
   void dashboardRequest("operations", "dashboard-operations", {}, showDashboardOperations, {
-    error: description => dashboardReport("dashboard-operational-alerts", description, "form-error")
+    error: description => {
+      dashboardReport("dashboard-operational-alerts", description, "form-error");
+      updateAttention("deadlines", false);
+    }
   });
   byId("dashboard-operational-alerts").replaceChildren();
-  void dashboardRequest("attention", "dashboard-attention", {}, showDashboardAttention);
-  void dashboardRequest("events", "dashboard-events", {}, showDashboardEvents);
+  void dashboardRequest("attention", "dashboard-attention", {}, showDashboardAttention, {
+    error: () => updateAttention("admin", false)
+  });
+  if (dashboard.tab === "analysis" && byId("dashboard-events-details").open) loadDashboardEvents();
 }
 
 function scheduleDashboard() {
@@ -125,44 +145,76 @@ function leaveDashboard() {
   dashboard.requests.forEach(controller => controller.abort());
   dashboard.requests.clear();
   dashboard.series = null;
+  dashboard.rankingDirty = true;
   dashboard.chartObserver?.disconnect();
   for (const busy of byId("page-overview").querySelectorAll("[aria-busy]")) busy.removeAttribute("aria-busy");
 }
 
 function showDashboardCommercial(report) {
   const { period, current, previous, changes } = report;
-  const range = dashboardPeriodText(period.current);
-  byId("dashboard-period-label").textContent = range + " · America/Sao_Paulo";
-  const grid = element("div", "dashboard-kpis");
-  for (const [key, label, symbol, route] of dashboardKpis) {
-    const card = element("article", "panel dashboard-kpi" + (key === "amount" ? " dashboard-kpi-main" : ""));
-    const header = element("div", "dashboard-kpi-heading");
-    header.append(icon(symbol), route ? link(label, "#" + route, "dashboard-kpi-link") : element("span", "", label));
+  byId("dashboard-period-label").textContent = dashboardPeriodText(period.current) + " · horário de Brasília";
+  const comparison = element("details", "dashboard-disclosure dashboard-comparison");
+  const toggle = element("summary", "", "Comparar períodos");
+  toggle.append(icon("chevron-right"));
+  const rows = element("ul", "dashboard-data-list dashboard-comparison-list");
+  for (const [key, label] of dashboardKpis) {
     const variation = changes[key];
-    const comparison = variation.percent == null ? "Sem base percentual" : [
-      variation.direction === "AUMENTO" ? "↑" : variation.direction === "REDUCAO" ? "↓" : "•",
-      dashboardPercent(variation.percent)
-    ].join(" ");
     const difference = variation.difference == null ? "—" : key === "conversion"
       ? numberFormat.format(variation.difference) + " p.p." : dashboardFormat(variation.difference, key);
-    const change = element("small", "dashboard-kpi-change", comparison);
-    change.dataset.direction = variation.direction;
-    card.append(header, element("strong", "", dashboardFormat(current[key], key)), change,
-      element("small", "dashboard-kpi-history", "Anterior " + dashboardFormat(previous[key], key) + " · Diferença " + difference));
-    grid.append(card);
+    const row = element("li");
+    row.append(element("strong", "", label), dashboardVariation(variation),
+      element("small", "", "Atual " + dashboardFormat(current[key], key)
+        + " · Anterior " + dashboardFormat(previous[key], key) + " · Diferença " + difference));
+    rows.append(row);
   }
-  const note = element("p", "dashboard-note dashboard-comparison", "Período anterior " + dashboardPeriodText(period.previous) + ". " + period.comparisonBasis);
-  byId("dashboard-commercial").replaceChildren(grid, note);
+  const body = element("div", "dashboard-disclosure-body");
+  body.append(element("p", "dashboard-note", "Anterior " + dashboardPeriodText(period.previous) + ". " + period.comparisonBasis), rows);
+  comparison.append(toggle, body);
+  byId("dashboard-commercial").replaceChildren(dashboardValue(dashboardFormat(current.amount, "amount"), changes.amount),
+    dashboardMetricGrid(dashboardHeadlineKpis, current), comparison);
+  byId("dashboard-client-metrics").replaceChildren(dashboardMetricGrid(dashboardKpis.slice(5, 7), current));
   showDashboardStatuses(report.conversion);
   showDashboardConversion(report.conversion);
   showDashboardTiers(report.tiers);
 }
 
+function dashboardVariation(variation) {
+  const direction = { AUMENTO: "↑ ", REDUCAO: "↓ " }[variation.direction] ?? "";
+  return element("span", "dashboard-kpi-change", variation.percent == null ? "Sem base percentual"
+    : direction + dashboardPercent(variation.percent));
+}
+
+function dashboardValue(amount, variation) {
+  const card = element("article", "dashboard-kpi-main");
+  const eyebrow = link("Valor confirmado", "#pedidos", "dashboard-amount-link");
+  eyebrow.prepend(icon("receipt"));
+  const foot = element("div", "dashboard-amount-foot");
+  foot.append(element("span", "", "Valor comercial dos pedidos"));
+  if (variation) foot.append(dashboardVariation(variation));
+  const value = element("strong", "");
+  dashboardAmount(value, amount);
+  card.append(eyebrow, value, foot);
+  return card;
+}
+
+function dashboardMetricGrid(metrics, current) {
+  const grid = element("div", "dashboard-kpis");
+  for (const [key, label, symbol, route] of metrics) {
+    const card = route ? link("", "#" + route, "dashboard-kpi dashboard-kpi-link") : element("div", "dashboard-kpi");
+    const header = element("div", "dashboard-kpi-heading");
+    header.append(icon(symbol), element("span", "", label));
+    const value = element("strong", "");
+    dashboardAmount(value, dashboardFormat(current[key], key));
+    card.append(header, value);
+    grid.append(card);
+  }
+  return grid;
+}
+
 function showDashboardStatuses(conversion) {
   const legend = element("ul", "dashboard-status-legend");
-  const ring = element("div", "dashboard-ring");
-  ring.setAttribute("aria-hidden", "true");
-  ring.append(element("strong", "", numberFormat.format(conversion.issued)), element("span", "", "orçamentos"));
+  const bar = element("div", "dashboard-status-bar");
+  bar.setAttribute("aria-hidden", "true");
   let start = 0;
   const segments = [];
   for (const { status, count } of conversion.statuses) {
@@ -176,10 +228,8 @@ function showDashboardStatuses(conversion) {
     item.append(route);
     legend.append(item);
   }
-  if (segments.length) ring.style.backgroundImage = "conic-gradient(" + segments.join(",") + ")";
-  const layout = element("div", "dashboard-status-layout");
-  layout.append(ring, legend);
-  byId("dashboard-status").replaceChildren(layout);
+  if (segments.length) bar.style.backgroundImage = "linear-gradient(to right," + segments.join(",") + ")";
+  byId("dashboard-status").replaceChildren(bar, legend);
   if (conversion.issued === 0) byId("dashboard-status").append(dashboardDescription("Nenhum orçamento emitido no período."));
 }
 
@@ -223,6 +273,7 @@ function showDashboardTiers(tiers) {
 
 function loadDashboardEvolution() {
   dashboard.series = null;
+  dashboard.chartObserver?.disconnect();
   const granularity = byId("dashboard-granularity").value;
   void dashboardRequest("evolution", "dashboard-evolution", { ...dashboard.period, granularity }, data => {
     dashboard.series = data;
@@ -245,19 +296,26 @@ function showDashboardGraph() {
   const previous = element("button", "button secondary", "Anterior");
   const next = element("button", "button secondary", "Próximo");
   previous.type = next.type = "button";
-  const detail = element("p", "dashboard-chart-detail");
+  const detail = element("div", "dashboard-chart-detail");
   detail.setAttribute("aria-live", "polite");
+  const pickedDate = element("span", "");
+  const pickedValue = element("strong", "");
+  detail.append(pickedDate, pickedValue);
   const axisLabels = element("div", "dashboard-axis-labels");
   axisLabels.append(element("span", "", orderCalendar(series.points[0].from)),
     element("span", "", orderCalendar(series.points.at(-1).through)));
   let plot = { left: 0, width: 1 };
   const key = byId("dashboard-series-metric").value;
   const draw = () => {
+    if (!canvas.clientWidth) return;
     plot = drawDashboardChart(canvas, series.points, key, dashboard.index);
     const point = series.points[dashboard.index];
     const date = point.from === point.through ? orderCalendar(point.from)
       : orderCalendar(point.from) + " a " + orderCalendar(point.through);
-    detail.textContent = date + " · " + dashboardFormat(point[key], key);
+    pickedDate.textContent = date;
+    const value = dashboardFormat(point[key], key);
+    detail.classList.toggle("dashboard-chart-wide-value", key === "amount" && value.length > 15);
+    dashboardAmount(pickedValue, value);
     previous.disabled = dashboard.index <= 0;
     next.disabled = dashboard.index >= series.points.length - 1;
   };
@@ -288,16 +346,21 @@ function drawDashboardChart(canvas, points, key, index) {
   canvas.height = height * scale;
   const context = canvas.getContext("2d");
   context.scale(scale, scale);
-  const left = 48, top = 12, plotWidth = Math.max(width - left - 12, 1), plotHeight = Math.max(height - top - 12, 1);
+  const narrow = width < 360;
+  const left = narrow ? 40 : 48, top = 12, plotWidth = Math.max(width - left - 12, 1), plotHeight = Math.max(height - top - 12, 1);
   const values = points.map(point => Number(point[key]));
-  const limit = Math.max(1, ...values);
+  const limit = key === "amount" ? Math.max(1, ...values) : Math.max(2, ...values);
   const xAt = i => left + (points.length === 1 ? plotWidth / 2 : i / (points.length - 1) * plotWidth);
   const yAt = value => top + plotHeight - value / limit * plotHeight;
   const compact = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
   context.font = "11px system-ui";
   context.textAlign = "right";
-  for (let index = 0; index <= 4; index++) {
-    const value = limit / 4 * index, y = yAt(value);
+  const intervals = narrow ? 2 : 4;
+  const ticks = key === "amount"
+    ? Array.from({ length: intervals + 1 }, (_, i) => limit / intervals * i)
+    : [...new Set(Array.from({ length: intervals + 1 }, (_, i) => Math.round(limit / intervals * i)))];
+  for (const value of ticks) {
+    const y = yAt(value);
     context.strokeStyle = "#e9e9ed";
     context.beginPath(); context.moveTo(left, y); context.lineTo(left + plotWidth, y); context.stroke();
     context.fillStyle = "#61616c";
@@ -334,7 +397,7 @@ function dashboardProductLabel(product) {
 
 function loadDashboardRanking(name, page) {
   const products = name === "products";
-  const filters = products ? { dimension: byId("dashboard-product-dimension").value, sort: byId("dashboard-product-sort").value }
+  const filters = products ? { dimension: byId("dashboard-ranking-category").value, sort: byId("dashboard-product-sort").value }
     : { sort: byId("dashboard-customer-sort").value };
   void dashboardRequest(name, "dashboard-" + name, { ...dashboard.period, ...filters, page }, data => {
     const list = element("ol", "dashboard-data-list dashboard-ranking");
@@ -342,8 +405,9 @@ function loadDashboardRanking(name, page) {
       const item = element("li");
       const top = element("div", "dashboard-row-heading");
       const title = element("strong", "", products ? dashboardProductLabel(row) : row.name);
-      top.append(element("span", "dashboard-rank-number", numberFormat.format(page * 5 + index + 1)), title,
-        element("span", "dashboard-rank-value", moneyFormat.format(row.amount)));
+      const value = element("span", "dashboard-rank-value");
+      dashboardAmount(value, moneyFormat.format(row.amount));
+      top.append(element("span", "dashboard-rank-number", numberFormat.format(page * 5 + index + 1)), title, value);
       item.append(top);
       item.append(element("small", "", products ? numberFormat.format(row.units) + " iscas"
         : numberFormat.format(row.orders) + " pedidos · " + numberFormat.format(row.units) + " iscas · "
@@ -363,6 +427,37 @@ function loadDashboardRanking(name, page) {
       body.append(pagination);
     }
   });
+}
+
+function switchDashboardRanking() {
+  const clients = byId("dashboard-ranking-category").value === "CLIENTES";
+  byId("dashboard-customers").hidden = !clients;
+  byId("dashboard-products").hidden = clients;
+  byId("dashboard-customer-options").hidden = !clients;
+  byId("dashboard-product-options").hidden = clients;
+  dashboard.rankingDirty = false;
+  loadDashboardRanking(clients ? "customers" : "products", 0);
+}
+
+function loadDashboardEvents() {
+  void dashboardRequest("events", "dashboard-events", {}, showDashboardEvents);
+}
+
+function selectDashboardTab(tab, focus = false) {
+  dashboard.tab = tab;
+  for (const name of dashboardViews) {
+    const selected = tab === name;
+    const control = byId("dashboard-tab-" + name);
+    control.setAttribute("aria-selected", String(selected));
+    control.tabIndex = selected ? 0 : -1;
+    byId("dashboard-view-" + name).hidden = !selected;
+    if (selected && focus) control.focus();
+  }
+  byId("dashboard-filters").hidden = tab === "production";
+  if (tab === "analysis") {
+    if (dashboard.rankingDirty) switchDashboardRanking();
+    if (byId("dashboard-events-details").open && !dashboard.requests.has("events")) loadDashboardEvents();
+  }
 }
 
 function dashboardOpen(kind, id) {
@@ -390,11 +485,13 @@ function showDashboardOperations(data) {
     data.topModel.name + " · " + numberFormat.format(data.topModel.units) + " iscas",
     () => dashboardOpen("product", data.topModel.productId)));
   byId("dashboard-operations").replaceChildren(cards, priority);
-  showDashboardAlerts("dashboard-operational-alerts", [
-    ["Pedidos atrasados", "Prazo comercial vencido.", queue.overdue, overdue, "clock"],
-    ["Vencem hoje", "Prazo comercial para hoje.", queue.dueToday, "#producao?prazo=VENCE_HOJE", "clock"],
-    ["Prazo próximo", "Vencimento nos próximos dois dias.", queue.upcoming, "#producao?prazo=PROXIMO", "clock"]
-  ]);
+  const alerts = [
+    ["Pedidos atrasados", "Prazo comercial vencido.", queue.overdue, overdue, "clock", true],
+    ["Vencem hoje", "Prazo comercial para hoje.", queue.dueToday, "#producao?prazo=VENCE_HOJE", "clock", true],
+    ["Prazo próximo", "Vencimento nos próximos dois dias.", queue.upcoming, "#producao?prazo=PROXIMO", "clock", false]
+  ];
+  showDashboardAlerts("dashboard-operational-alerts", alerts);
+  updateAttention("deadlines", { count: alerts.filter(row => row[2] > 0).length, overdue: queue.overdue, today: queue.dueToday });
 }
 
 function showDashboardAttention(data) {
@@ -403,18 +500,45 @@ function showDashboardAttention(data) {
     PRECOS: ["Preços a revisar", "Modelos ativos com valores indefinidos ou divergentes.", "#precos", "tag"],
     RASCUNHOS: ["Seus rascunhos ativos", "Orçamentos ainda em elaboração.", "#novo-orcamento?abrir=rascunhos", "edit"]
   };
-  showDashboardAlerts("dashboard-attention", data.filter(alert => Object.hasOwn(types, alert.type)).map(alert => {
+  const alerts = data.filter(alert => Object.hasOwn(types, alert.type)).map(alert => {
     const [label, description, target, symbol] = types[alert.type];
     return [label, description, alert.count, target, symbol];
-  }), "Nenhum alerta de orçamentos, preços ou rascunhos.");
+  });
+  showDashboardAlerts("dashboard-attention", alerts);
+  updateAttention("admin", { count: alerts.filter(row => row[2] > 0).length });
 }
 
-function showDashboardAlerts(id, items, empty) {
+function updateAttention(section, result) {
+  dashboard.alerts[section] = result;
+  showAttentionPreview();
+}
+
+function showAttentionPreview() {
+  const { deadlines, admin } = dashboard.alerts;
+  const panel = byId("dashboard-attention-details");
+  const count = (deadlines?.count ?? 0) + (admin?.count ?? 0);
+  const highlight = deadlines?.overdue > 0 ? numberFormat.format(deadlines.overdue) + (deadlines.overdue === 1 ? " pedido atrasado" : " pedidos atrasados")
+    : deadlines?.today > 0 ? numberFormat.format(deadlines.today) + (deadlines.today === 1 ? " pedido vence hoje" : " pedidos vencem hoje") : "";
+  const unavailable = deadlines === false || admin === false;
+  const pending = deadlines === null || admin === null;
+  const empty = count === 0 && !unavailable && !pending;
+  panel.dataset.urgent = String(Boolean(highlight));
+  panel.dataset.empty = String(empty);
+  panel.querySelector("summary").setAttribute("aria-disabled", String(empty));
+  byId("dashboard-attention-preview").textContent = highlight
+    ? highlight + (count > 1 ? " · " + (count - 1) + (count === 2 ? " outro aviso" : " outros avisos") : "")
+    : count ? count + (count === 1 ? " aviso para revisar" : " avisos para revisar")
+      : pending ? "Consultando avisos…" : unavailable ? "Consulta de avisos indisponível" : "Nenhum aviso no momento";
+  if (empty) panel.open = false;
+}
+
+function showDashboardAlerts(id, items) {
   const list = element("ul", "dashboard-data-list dashboard-alerts");
-  for (const [label, description, value, target, symbol] of items) {
+  for (const [label, description, value, target, symbol, urgent] of items) {
     if (!value) continue;
     const row = element("li");
     const button = link("", target, "button dashboard-alert");
+    if (urgent) button.classList.add("dashboard-alert-urgent");
     const text = element("span", "dashboard-alert-text");
     text.append(element("strong", "", label), element("small", "", description));
     button.append(icon(symbol), text, element("strong", "dashboard-alert-count", numberFormat.format(value)));
@@ -422,9 +546,7 @@ function showDashboardAlerts(id, items, empty) {
     list.append(row);
   }
   const content = byId(id);
-  content.replaceChildren();
-  if (list.children.length) content.append(list);
-  else if (empty) content.append(dashboardDescription(empty));
+  content.replaceChildren(...(list.children.length ? [list] : []));
 }
 
 function showDashboardEvents(events) {
@@ -463,6 +585,23 @@ function showDashboardSummary(data) {
 }
 
 function bindDashboard() {
+  byId("dashboard-attention-details").querySelector("summary").addEventListener("click", event => {
+    if (event.currentTarget.getAttribute("aria-disabled") === "true") event.preventDefault();
+  });
+  for (const [index, tab] of dashboardViews.entries()) {
+    const control = byId("dashboard-tab-" + tab);
+    control.addEventListener("click", () => selectDashboardTab(tab));
+    control.addEventListener("keydown", event => {
+      const target = {
+        ArrowLeft: (index + dashboardViews.length - 1) % dashboardViews.length,
+        ArrowRight: (index + 1) % dashboardViews.length,
+        Home: 0, End: dashboardViews.length - 1
+      }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      selectDashboardTab(dashboardViews[target], true);
+    });
+  }
   const select = byId("dashboard-preset");
   select.addEventListener("change", () => {
     const custom = select.value === "PERSONALIZADO";
@@ -492,8 +631,12 @@ function bindDashboard() {
   byId("dashboard-refresh").addEventListener("click", refreshDashboard);
   byId("dashboard-granularity").addEventListener("change", loadDashboardEvolution);
   byId("dashboard-series-metric").addEventListener("change", showDashboardGraph);
-  for (const id of ["dashboard-product-dimension", "dashboard-product-sort"]) byId(id).addEventListener("change", () => loadDashboardRanking("products", 0));
+  byId("dashboard-ranking-category").addEventListener("change", switchDashboardRanking);
+  byId("dashboard-product-sort").addEventListener("change", () => loadDashboardRanking("products", 0));
   byId("dashboard-customer-sort").addEventListener("change", () => loadDashboardRanking("customers", 0));
+  byId("dashboard-events-details").addEventListener("toggle", event => {
+    if (event.currentTarget.open && dashboard.tab === "analysis" && state.route?.page === "overview") loadDashboardEvents();
+  });
   byId("dashboard-summary-button").addEventListener("click", async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -505,8 +648,10 @@ function bindDashboard() {
     leaveDashboard();
     cancelDashboardSummary();
     byId("dashboard-period-label").textContent = "Indicadores indisponíveis sem conexão";
+    dashboard.alerts = { deadlines: false, admin: false };
+    showAttentionPreview();
     for (const suffix of ["commercial", "status", "conversion", "tiers", "evolution", "products", "customers",
-      "operations", "operational-alerts", "attention", "events"]) dashboardReport("dashboard-" + suffix, "Sem conexão para consultar os dados.");
+      "operations", "operational-alerts", "attention", "events", "client-metrics"]) dashboardReport("dashboard-" + suffix, "Sem conexão para consultar os dados.");
   });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && state.route?.page === "overview" && state.session && !window.urutauPwa?.isOffline()) {
